@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleOperatingHoursApi } from './operating-hours-api.js';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3000;
@@ -54,13 +55,20 @@ function sendPage(res, route) {
 }
 
 http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const pathname = url.pathname;
+
+  if (pathname === '/api/operating-hours') {
+    handleOperatingHoursApi(req, res, url);
+    return;
+  }
+
   if (req.method !== 'GET') {
     res.writeHead(405, { Allow: 'GET' });
     res.end('Method not allowed');
     return;
   }
-
-  const pathname = new URL(req.url, 'http://localhost').pathname;
+  
   if (pathname === '/') {
     res.writeHead(302, { Location: '/overview' });
     res.end();
