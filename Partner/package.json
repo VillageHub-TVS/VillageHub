@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env backend/server.js",
-    "dev": "node --watch --env-file-if-exists=.env backend/server.js"
+    "dev": "node --watch --env-file-if-exists=.env backend/server.js",
+    "test": "node --test"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.9"
   },
   "dependencies": {
     "expo": "^58.0.26"
