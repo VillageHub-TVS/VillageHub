@@ -22,6 +22,7 @@ const scripts = new Set([
   'sidebar.js',
   'overview.js',
   'calendar.js',
+  'calendar-schedule.js',
   'edit-date.js',
   'weekly-operation-hours.js',
   'inbox.js',
