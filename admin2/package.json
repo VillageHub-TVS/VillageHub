@@ -1,0 +1,15 @@
+{
+  "name": "villagehub-admin2",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "VillageHub admin site backed by Supabase (admin access, websites table, email scraper).",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "make-admin": "node scripts/make-admin.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

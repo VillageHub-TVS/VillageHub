@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VillageHub Admin</title>
+    <link rel="icon" href="/logo.png">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <!-- Sign in -->
+    <main class="login-page" id="login-view" hidden>
+      <form class="login-card" id="login-form" novalidate>
+        <div class="brand"><img src="/logo.png" alt=""><span>VillageHub Admin</span></div>
+        <h1>Sign in</h1>
+        <p class="muted">Use your admin account.</p>
+        <label class="field">
+          <span>Email</span>
+          <input id="login-email" type="email" autocomplete="username" required>
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="login-password" type="password" autocomplete="current-password" required>
+        </label>
+        <p class="error-text" id="login-error" hidden></p>
+        <button class="btn primary wide" id="login-button" type="submit">Sign in</button>
+      </form>
+    </main>
+
+    <!-- App -->
+    <div class="app-shell" id="app-view" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="/resources"><img src="/logo.png" alt=""><span>VillageHub Admin</span></a>
+        <nav class="navigation">
+          <a class="nav-link" href="/resources" data-route="resources">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+            <span>Resource Manager</span>
+          </a>
+          <a class="nav-link" href="/admins" data-route="admins">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Admins</span>
+          </a>
+        </nav>
+        <footer class="sidebar-footer">
+          <span id="who"></span>
+          <button class="link-btn" id="logout" type="button">Sign out</button>
+        </footer>
+      </aside>
+      <main class="page-content" id="page"></main>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
