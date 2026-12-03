@@ -4,12 +4,14 @@ This is a small JavaScript website served by Node.js. It has no third-party depe
 
 ## Run locally
 
-Install Node.js 18 or newer, then from this folder run:
+Install Node.js 22.9 or newer, then from this folder run:
 
 ```powershell
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The server redirects to the overview page. Use `npm run dev` to restart the server automatically when its files change.
+Open [http://localhost:3000](http://localhost:3000). The server redirects to the login page. Use `npm run dev` to restart the server automatically when its files change.
 
 The listening port can be changed with the `PORT` environment variable.
+The demo starts without a `.env` file. Database-backed operating hours require
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, which can be set in the shell or in `Partner/.env`.

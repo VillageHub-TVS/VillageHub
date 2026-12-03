@@ -83,6 +83,17 @@ const pageTitles = {
   'edit-organizations': 'Edit organization detail',
 };
 
+export const partnerProfile = {
+  name: 'Tiny Village Spirit Network',
+  type: 'Community organization',
+  email: 'partner@example.com',
+};
+
+export function partnerPageUrl(path) {
+  const org = new URLSearchParams(window.location.search).get('org');
+  return org ? `${path}?${new URLSearchParams({ org })}` : path;
+}
+
 function addStyles() {
   const style = document.createElement('style');
   style.textContent = styles;
@@ -105,23 +116,24 @@ export function mountSidebar() {
     .map(({ page, label, href }) => {
       const active = page === activePage;
       const icon = page === 'organization-detail' ? icons.organization : icons[page];
-      return `<a class="nav-link${active ? ' active' : ''}" href="${href}"${active ? ' aria-current="page"' : ''}>
+      return `<a class="nav-link${active ? ' active' : ''}" href="${partnerPageUrl(href)}"${active ? ' aria-current="page"' : ''}>
         ${icon}<span>${label}</span>
       </a>`;
     })
     .join('');
 
   sidebar.innerHTML = `
-    <a class="brand" href="/overview">
+    <a class="brand" href="${partnerPageUrl('/overview')}">
       <img class="sidebar-logo" src="/images/TVS_logo.png" alt=""><span>Partner portal</span>
     </a>
     <section class="organization-card" aria-label="Current organization">
-      <strong>Tiny Village Spirit Network</strong><span>Community organization</span>
+      <strong>${partnerProfile.name}</strong><span>${partnerProfile.type}</span>
     </section>
     <nav class="navigation" aria-label="Main navigation">${navigation}</nav>
     <footer class="sidebar-footer">
-      <strong>Tiny Village Spirit Network</strong>
-      <span>partner@example.com</span>
+      ${['overview', 'calendar', 'edit-date'].includes(currentPage) ? '<span id="sidebar-timezone"></span>' : ''}
+      <strong>${partnerProfile.name}</strong>
+      <span>${partnerProfile.email}</span>
       <a class="logout-link" href="/login">Log out</a>
     </footer>
   `;
@@ -160,17 +172,6 @@ function mountFlowPage(title, actions = []) {
   }
 
   content.replaceChildren(card);
-}
-
-export function mountLogin() {
-  mountFlowPage('Log in', [{ label: 'Sign up', href: '/create-account' }]);
-}
-
-export function mountCreateAccount() {
-  mountFlowPage('Create account', [
-    { label: 'Log in', href: '/login' },
-    { label: 'Continue to set regular operating hours', href: '/set-operating-hours' },
-  ]);
 }
 
 export function mountOperatingHours() {

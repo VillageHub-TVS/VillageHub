@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handleOperatingHoursApi } from './operating-hours-api.js';
+import { handleDateOverrideApi, handleOperatingHoursApi } from './operating-hours-api.js';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3000;
@@ -22,12 +22,14 @@ const scripts = new Set([
   'sidebar.js',
   'overview.js',
   'calendar.js',
+  'calendar-schedule.js',
   'edit-date.js',
   'weekly-operation-hours.js',
   'inbox.js',
   'organization-detail.js',
   'edit-organizations.js',
   'login.js',
+  'partner-entry.js',
   'create-account.js',
   'set-operating-hours.js',
 ]);
@@ -63,6 +65,11 @@ http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === '/api/date-override') {
+    handleDateOverrideApi(req, res, url);
+    return;
+  }
+
   if (req.method !== 'GET') {
     res.writeHead(405, { Allow: 'GET' });
     res.end('Method not allowed');
@@ -70,7 +77,7 @@ http.createServer((req, res) => {
   }
   
   if (pathname === '/') {
-    res.writeHead(302, { Location: '/overview' });
+    res.writeHead(302, { Location: `/login${url.search}` });
     res.end();
     return;
   }
