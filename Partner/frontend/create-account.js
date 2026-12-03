@@ -1,4 +1,4 @@
-// Partner/create-account.js
+// Partner/frontend/create-account.js
 // Signup step 1 of 2: organization details. Submitting creates the account and
 // signs the partner in, so step 2 (set-operating-hours.js) saves hours for the
 // session's organization. When a signed-in partner comes back here ("Back to

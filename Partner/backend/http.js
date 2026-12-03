@@ -1,4 +1,4 @@
-// Partner/http.js
+// Partner/backend/http.js
 // Server-side only. Small HTTP helpers shared by the API modules.
 
 export const MAX_BODY_BYTES = 64 * 1024;

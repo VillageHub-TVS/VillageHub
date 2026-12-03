@@ -1,4 +1,4 @@
-// Partner/session.js
+// Partner/backend/session.js
 // Server-side only. Signed, HttpOnly session cookies for partner organizations.
 //
 // The cookie holds `v1.<payload>.<signature>`, where the payload is base64url

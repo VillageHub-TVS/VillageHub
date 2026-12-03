@@ -1,4 +1,4 @@
-// Partner/auth-api.js
+// Partner/backend/auth-api.js
 // Server-side only. Partner accounts and sessions:
 //
 //   POST  /api/auth/signup   { name, category, location, phone_number, email, password } -> 201 { organization }
@@ -13,7 +13,7 @@
 
 import { HttpError, allowMethods, assertSameOrigin, readJson, sendApiError, sendJson, sendNoContent } from './http.js';
 import { SupabaseError } from './supabase.js';
-import { normalizeEmail, validateOrganizationDetails } from './organization-fields.js';
+import { normalizeEmail, validateOrganizationDetails } from '../frontend/organization-fields.js';
 
 export const ORGANIZATION_COLUMNS = 'id,name,email,phone_number,category,location';
 

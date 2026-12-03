@@ -1,4 +1,4 @@
-// Partner/set-operating-hours.js
+// Partner/frontend/set-operating-hours.js
 // Signup step 2 of 2: "Set your open hours."
 // This is a standalone page (app.js omits the sidebar for it), so it does not use sidebar.js.
 // Step 1 (create-account.js) creates the account and signs the partner in; the

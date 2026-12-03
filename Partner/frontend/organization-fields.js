@@ -1,4 +1,4 @@
-// Partner/organization-fields.js
+// Partner/frontend/organization-fields.js
 // Signup and account rules shared by the browser pages and the server, so both
 // check exactly the same thing. The database enforces the password rule again
 // in public.assert_organization_password (backend/migrations/001_villagehub_schema.sql).

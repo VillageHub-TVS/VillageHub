@@ -1,4 +1,4 @@
-// Partner/supabase.js
+// Partner/backend/supabase.js
 // Server-side only. Never add this file to the `scripts` allowlist in app.js:
 // it runs with the Supabase service role key.
 

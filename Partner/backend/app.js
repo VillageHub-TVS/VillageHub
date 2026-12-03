@@ -1,5 +1,5 @@
-// Partner/app.js
-// Server-side only. Routes pages, page scripts, and the JSON APIs.
+// Partner/backend/app.js
+// Server-side only. Routes pages, page scripts (from ../frontend), and the JSON APIs.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +9,8 @@ import { createOperatingHoursApi } from './operating-hours-api.js';
 import { sendJson } from './http.js';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
+export const FRONTEND_DIRECTORY = path.join(directory, '..', 'frontend');
+const LOGO_PATH = path.join(directory, '..', '..', 'images', 'TVS_logo.png');
 
 // access: "member" pages need a session; "guest" pages send signed-in
 // partners to the overview; "public" pages are open to everyone.
@@ -29,7 +31,7 @@ export const routes = {
   '/login': { page: 'login', title: 'Log in', access: 'guest', layout: 'standalone' },
 };
 
-// Browser modules the server may send. Server-side modules must never be listed.
+// Browser modules the server may send from ../frontend. Server-side modules live in this folder and must never be listed.
 export const scripts = new Set([
   'sidebar.js',
   'portal-api.js',
@@ -151,7 +153,7 @@ export function createRequestHandler({ db, sessions, loginLimiter, signupLimiter
     }
 
     if (pathname === '/images/TVS_logo.png') {
-      sendFile(res, path.join(directory, '..', 'images', 'TVS_logo.png'), 'image/png', 'logo');
+      sendFile(res, LOGO_PATH, 'image/png', 'logo');
       return;
     }
 
@@ -161,6 +163,6 @@ export function createRequestHandler({ db, sessions, loginLimiter, signupLimiter
       res.end('Not found');
       return;
     }
-    sendFile(res, path.join(directory, filename), 'text/javascript; charset=utf-8', filename);
+    sendFile(res, path.join(FRONTEND_DIRECTORY, filename), 'text/javascript; charset=utf-8', filename);
   };
 }

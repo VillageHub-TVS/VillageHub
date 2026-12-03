@@ -1,4 +1,4 @@
-// Partner/rate-limiter.js
+// Partner/backend/rate-limiter.js
 // Server-side only. Fixed-window counter kept in memory, so limits reset when
 // the server restarts and are not shared between server processes.
 

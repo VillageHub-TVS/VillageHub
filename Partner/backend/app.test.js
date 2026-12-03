@@ -6,8 +6,14 @@ import { cookiePair, fakeRequest, fakeResponse } from './fake-http.js';
 import { createRateLimiter } from './rate-limiter.js';
 import { MIN_SECRET_LENGTH, createSessionManager } from './session.js';
 
-const SERVER_ONLY = ['app.js', 'auth-api.js', 'fake-http.js', 'http.js', 'operating-hours-api.js',
-  'rate-limiter.js', 'server.js', 'session.js', 'supabase.js'];
+const BACKEND_URL = new URL('.', import.meta.url);
+const FRONTEND_URL = new URL('../frontend/', import.meta.url);
+
+async function modulesIn(folder) {
+  return (await readdir(folder)).filter((file) => file.endsWith('.js') && !file.endsWith('.test.js'));
+}
+
+const SERVER_ONLY = await modulesIn(BACKEND_URL);
 
 function setup() {
   const sessions = createSessionManager({ secret: 'a'.repeat(MIN_SECRET_LENGTH) });
@@ -79,19 +85,18 @@ test('server-only modules are never served, and allowlisted browser modules are'
 
 test('browser modules only import other browser modules', async () => {
   for (const file of scripts) {
-    const source = await readFile(new URL(`./${file}`, import.meta.url), 'utf8');
-    for (const [, imported] of source.matchAll(/from\s+'\.\/([^']+)'/g)) {
-      assert.ok(scripts.has(imported), `${file} imports ${imported}, which the browser cannot load`);
+    const source = await readFile(new URL(file, FRONTEND_URL), 'utf8');
+    for (const [, imported] of source.matchAll(/from\s+'([^']+)'/g)) {
+      const name = imported.replace(/^\.\//, '');
+      assert.ok(scripts.has(name), `${file} imports ${imported}, which the browser cannot load`);
     }
   }
 });
 
-test('every page has its script allowlisted, and every module is classified', async () => {
+test('every page has its script allowlisted, and the allowlist is exactly the frontend modules', async () => {
   for (const route of Object.values(routes)) assert.ok(scripts.has(`${route.page}.js`), route.page);
-  const modules = (await readdir(new URL('.', import.meta.url))).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'));
-  for (const file of modules) {
-    assert.ok(scripts.has(file) !== SERVER_ONLY.includes(file), `${file} must be either allowlisted or server-only`);
-  }
+  assert.deepEqual([...scripts].sort(), (await modulesIn(FRONTEND_URL)).sort());
+  assert.ok(SERVER_ONLY.includes('supabase.js'));
 });
 
 test('unknown API paths are JSON 404s and other methods on pages are 405', async () => {

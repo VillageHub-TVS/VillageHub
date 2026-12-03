@@ -1,4 +1,4 @@
-// Partner/auth-ui.js
+// Partner/frontend/auth-ui.js
 // Shared layout and form fields for the signed-out pages (log in, create
 // account, forgot password). On wide screens the green brand panel sits on
 // the left, like set-operating-hours.js; on narrow screens the page matches

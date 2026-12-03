@@ -1,4 +1,4 @@
-// Partner/fake-http.js
+// Partner/backend/fake-http.js
 // Test-only stand-ins for node:http requests and responses. Not served to browsers.
 
 import { Readable } from 'node:stream';

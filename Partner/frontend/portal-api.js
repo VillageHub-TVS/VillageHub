@@ -1,4 +1,4 @@
-// Partner/portal-api.js
+// Partner/frontend/portal-api.js
 // Browser helpers for calling the portal's JSON API with the session cookie.
 
 export const LOGIN_PAGE = '/login';
