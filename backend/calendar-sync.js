@@ -1,31 +1,42 @@
 /**
  * VillageHub calendar synchronization
  *
- * Syncs confirmed mobile clinics from Supabase to Firestore calendarEvents.
- * Repeated runs update the same Firestore document; changes and cancellations
- * are reflected on the calendar. Unconfirmed clinics are never published.
+ * Publishes confirmed mobile clinics from Supabase `mobile_clinics` to the
+ * Supabase `calendar_events` table. Repeated runs upsert the same row; changes
+ * and cancellations are reflected on the calendar. Unconfirmed clinics are
+ * never published.
  *
- * Requires: npm install firebase-admin @supabase/supabase-js luxon
+ * Requires: npm install @supabase/supabase-js luxon
  * Supabase mobile_clinics columns: synced_to_firebase_at (timestamptz),
- * firebase_event_id (text).
+ * firebase_event_id (text). The names are historical; they now record the
+ * calendar_events id and the time of the last sync.
  *
  * IMPORTANT: The HTTP routes invoking this class must be authenticated.
  */
 
-const admin = require('firebase-admin');
 const { DateTime } = require('luxon');
 
 const CLINIC_TIME_ZONE = 'America/Los_Angeles';
-const COLLECTION = 'calendarEvents';
+const TABLE = 'calendar_events';
+const CLINIC_CREATED_BY = null; // calendar_events.created_by references users(id)
+const DEFAULT_WINDOW_DAYS = 7;
 
 class CalendarSync {
-  constructor(firebaseApp, supabaseClient) {
-    this.db = admin.firestore(firebaseApp);
+  constructor(supabaseClient) {
     this.supabase = supabaseClient;
   }
 
   eventDocumentId(clinicId) {
     return `mobile-clinic-${clinicId}`;
+  }
+
+  // Clinics from today through `days` days ahead, in the clinic time zone.
+  syncWindow(days = DEFAULT_WINDOW_DAYS) {
+    const today = DateTime.now().setZone(CLINIC_TIME_ZONE).startOf('day');
+    return {
+      from: today.toISODate(),
+      to: today.plus({ days }).toISODate(),
+    };
   }
 
   parseDateTime(dateStr, timeStr) {
@@ -51,7 +62,7 @@ class CalendarSync {
       throw new Error(`Nonexistent or invalid local clinic time: ${dateText} ${timeText}`);
     }
 
-    return admin.firestore.Timestamp.fromDate(dateTime.toJSDate());
+    return dateTime.toUTC();
   }
 
   transformClinicToEvent(clinic) {
@@ -86,24 +97,26 @@ class CalendarSync {
     }
 
     return {
+      id: this.eventDocumentId(id),
       title: clinic_name || 'Mobile Clinic',
       description: descriptionParts.join('\n'),
       location: location || '',
-      startDate,
-      endDate,
-      createdBy: 'email-automation',
-      sourceClinicId: id,
-      sourceStatus: 'confirmed',
+      start_date: startDate.toISO(),
+      end_date: endDate.toISO(),
+      created_by: CLINIC_CREATED_BY,
     };
   }
 
-  async getApprovedClinics() {
-    // Sync ALL confirmed clinics, not just never-synced ones.
+  async getApprovedClinics({ days = DEFAULT_WINDOW_DAYS } = {}) {
+    // Sync ALL confirmed clinics in the window, not just never-synced ones.
     // That way edits propagate on the next sync run.
+    const { from, to } = this.syncWindow(days);
     const { data, error } = await this.supabase
       .from('mobile_clinics')
       .select('*')
       .eq('status', 'confirmed')
+      .gte('clinic_date', from)
+      .lte('clinic_date', to)
       .order('clinic_date', { ascending: true });
 
     if (error) {
@@ -128,21 +141,18 @@ class CalendarSync {
     return data || [];
   }
 
-  async removeClinicFromFirebase(clinic) {
-    const clinicId = clinic.id;
-    const documentId = this.eventDocumentId(clinicId);
+  async deleteEvent(eventId) {
+    const { error } = await this.supabase.from(TABLE).delete().eq('id', eventId);
 
-    // Delete deterministic document.
-    await this.db.collection(COLLECTION).doc(documentId).delete();
-
-    // Delete any older random-ID document.
-    if (clinic.firebase_event_id &&
-        clinic.firebase_event_id !== documentId) {
-      await this.db
-        .collection(COLLECTION)
-        .doc(clinic.firebase_event_id)
-        .delete();
+    if (error) {
+      throw new Error(`Failed to delete calendar event: ${error.message}`);
     }
+  }
+
+  async removeClinicFromCalendar(clinic) {
+    const clinicId = clinic.id;
+
+    await this.deleteEvent(this.eventDocumentId(clinicId));
 
     const { error } = await this.supabase
       .from('mobile_clinics')
@@ -163,42 +173,38 @@ class CalendarSync {
     };
   }
 
-  async syncClinicToFirebase(clinic) {
+  async syncClinicToCalendar(clinic) {
     try {
       if (clinic.status !== 'confirmed') {
-        return await this.removeClinicFromFirebase(clinic);
+        return await this.removeClinicFromCalendar(clinic);
       }
 
       const event = this.transformClinicToEvent(clinic);
-      const documentId = this.eventDocumentId(clinic.id);
-      const eventRef = this.db.collection(COLLECTION).doc(documentId);
 
-      // Preserve createdAt across updates.
-      const existing = await eventRef.get();
-      const now = admin.firestore.Timestamp.now();
+      const { data: existing, error: lookupError } = await this.supabase
+        .from(TABLE)
+        .select('id')
+        .eq('id', event.id)
+        .maybeSingle();
 
-      await eventRef.set({
-        ...event,
-        createdAt: existing.exists
-          ? (existing.data().createdAt || now)
-          : now,
-        updatedAt: now,
-      });
+      if (lookupError) {
+        throw new Error(`Failed to look up calendar event: ${lookupError.message}`);
+      }
 
-      // Clean up older random-ID document.
-      if (clinic.firebase_event_id &&
-          clinic.firebase_event_id !== documentId) {
-        await this.db
-          .collection(COLLECTION)
-          .doc(clinic.firebase_event_id)
-          .delete();
+      // created_at is omitted so it is preserved across updates.
+      const { error: upsertError } = await this.supabase
+        .from(TABLE)
+        .upsert(event, { onConflict: 'id' });
+
+      if (upsertError) {
+        throw new Error(`Failed to save calendar event: ${upsertError.message}`);
       }
 
       const { data, error } = await this.supabase
         .from('mobile_clinics')
         .update({
           synced_to_firebase_at: new Date().toISOString(),
-          firebase_event_id: documentId,
+          firebase_event_id: event.id,
         })
         .eq('id', clinic.id)
         .eq('status', 'confirmed')
@@ -210,16 +216,16 @@ class CalendarSync {
 
       if (!data || data.length === 0) {
         // Status may have changed while syncing.
-        await eventRef.delete();
+        await this.deleteEvent(event.id);
         throw new Error('Clinic is no longer confirmed');
       }
 
       return {
         success: true,
         clinicId: clinic.id,
-        firebaseEventId: documentId,
+        calendarEventId: event.id,
         clinic_name: clinic.clinic_name,
-        action: existing.exists ? 'updated' : 'created',
+        action: existing ? 'updated' : 'created',
       };
     } catch (err) {
       return {
@@ -231,12 +237,12 @@ class CalendarSync {
     }
   }
 
-  async syncAll() {
+  async syncAll({ days = DEFAULT_WINDOW_DAYS } = {}) {
     console.log('[CalendarSync] Starting sync...');
 
     try {
       const [confirmed, unpublished] = await Promise.all([
-        this.getApprovedClinics(),
+        this.getApprovedClinics({ days }),
         this.getUnconfirmedPreviouslySyncedClinics(),
       ]);
 
@@ -245,7 +251,7 @@ class CalendarSync {
       const failed = [];
 
       for (const clinic of clinics) {
-        const result = await this.syncClinicToFirebase(clinic);
+        const result = await this.syncClinicToCalendar(clinic);
 
         if (result.success) {
           synced.push(result);
@@ -295,7 +301,7 @@ class CalendarSync {
       const failed = [];
 
       for (const clinic of data || []) {
-        const result = await this.syncClinicToFirebase(clinic);
+        const result = await this.syncClinicToCalendar(clinic);
 
         if (result.success) {
           synced.push(result);

@@ -56,6 +56,18 @@ function fmtDate(date: Date): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function fmtTime(date: Date): string {
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function fmtEventRange(start: Date, end: Date): string {
+  if (start.toDateString() !== end.toDateString()) return `${fmtDate(start)} → ${fmtDate(end)}`;
+  const isMidnight = (d: Date) => d.getHours() === 0 && d.getMinutes() === 0;
+  if (isMidnight(start) && isMidnight(end)) return fmtDate(start);
+  const times = start.getTime() === end.getTime() ? fmtTime(start) : `${fmtTime(start)} – ${fmtTime(end)}`;
+  return `${fmtDate(start)} · ${times}`;
+}
+
 function getDayOfMonth(date: Date): string {
   return date.getDate().toString();
 }
@@ -171,7 +183,7 @@ export default function UserCalendars() {
                   {!!item.description && <Text style={styles.desc} numberOfLines={2}>{item.description}</Text>}
                   <View style={styles.metaRow}>
                     <Ionicons name="time-outline" size={11} color={TEAL} />
-                    <Text style={styles.meta}>{fmtDate(start)} → {fmtDate(end)}</Text>
+                    <Text style={styles.meta}>{fmtEventRange(start, end)}</Text>
                   </View>
                   {!!item.location && (
                     <View style={styles.metaRow}>

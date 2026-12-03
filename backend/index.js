@@ -8,11 +8,13 @@
 
 const express = require('express');
 const cors = require('cors');
-const admin = require('firebase-admin');
 const { createClient } = require('@supabase/supabase-js');
+const cron = require('node-cron');
+const admin = require('firebase-admin');
 require('dotenv').config();
 
 const CalendarSync = require('./calendar-sync');
+const calendarEventsRouter = require('./calendar-events');
 
 // ─── Initialization ───────────────────────────────────────────────────────────
 
@@ -22,37 +24,6 @@ const PORT = process.env.PORT || 5000;
 // Middleware
 app.use(cors());
 app.use(express.json());
-
-// Firebase Admin SDK initialization
-let firebaseApp;
-try {
-  if (admin.apps.length === 0) {
-    // Initialize with service account from environment
-    const serviceAccount = {
-      type: 'service_account',
-      project_id: process.env.FIREBASE_PROJECT_ID,
-      private_key_id: process.env.FIREBASE_PRIVATE_KEY_ID,
-      private_key: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-      client_email: process.env.FIREBASE_CLIENT_EMAIL,
-      client_id: process.env.FIREBASE_CLIENT_ID,
-      auth_uri: 'https://accounts.google.com/o/oauth2/auth',
-      token_uri: 'https://oauth2.googleapis.com/token',
-      auth_provider_x509_cert_url: 'https://www.googleapis.com/oauth2/v1/certs',
-      client_x509_cert_url: process.env.FIREBASE_CLIENT_X509_CERT_URL,
-    };
-
-    firebaseApp = admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
-    });
-  } else {
-    firebaseApp = admin.app();
-  }
-  console.log('✓ Firebase initialized');
-} catch (err) {
-  console.error('✗ Firebase initialization failed:', err.message);
-  console.error('  Make sure FIREBASE_* environment variables are set in backend/.env');
-  process.exit(1);
-}
 
 // Supabase initialization
 let supabase;
@@ -68,7 +39,10 @@ try {
 }
 
 // Calendar sync instance
-const calendarSync = new CalendarSync(firebaseApp, supabase);
+const calendarSync = new CalendarSync(supabase);
+const firebaseApp = admin.apps.length
+  ? admin.app()
+  : admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID });
 
 // ─── Health Check ───────────────────────────────────────────────────────────
 
@@ -78,12 +52,24 @@ app.get('/health', (req, res) => {
 
 // ─── Calendar Sync Endpoints ────────────────────────────────────────────────
 
+function parseDays(value) {
+  const days = Number.parseInt(value, 10);
+  return Number.isInteger(days) && days > 0 ? Math.min(days, 60) : 7;
+}
+
+app.use('/api/calendars/events', calendarEventsRouter(
+  supabase,
+  (token) => admin.auth(firebaseApp).verifyIdToken(token),
+  parseDays
+));
+
 /**
  * GET /api/calendars/sync
- * Sync all approved mobile clinics from Supabase to Firebase
+ * Sync confirmed mobile clinics for the next week into Supabase calendar_events
  * 
  * Query params:
  *   - dry_run: true/false (default: false) - preview changes without saving
+ *   - days: how many days ahead to sync (default: 7, max: 60)
  * 
  * Response:
  *   {
@@ -96,15 +82,19 @@ app.get('/health', (req, res) => {
 app.get('/api/calendars/sync', async (req, res) => {
   try {
     const dryRun = req.query.dry_run === 'true';
+    const days = parseDays(req.query.days);
     
     if (dryRun) {
       console.log('[API] Dry run requested for calendar sync');
       // In dry run, just fetch and show what would be synced
+      const { from, to } = calendarSync.syncWindow(days);
       const { data, error } = await supabase
         .from('mobile_clinics')
         .select('*')
-        .eq('status', 'approved')
-        .is('synced_to_firebase_at', null);
+        .eq('status', 'confirmed')
+        .gte('clinic_date', from)
+        .lte('clinic_date', to)
+        .order('clinic_date', { ascending: true });
 
       if (error) {
         throw error;
@@ -118,7 +108,7 @@ app.get('/api/calendars/sync', async (req, res) => {
       return;
     }
 
-    const result = await calendarSync.syncAll();
+    const result = await calendarSync.syncAll({ days });
     res.json(result);
   } catch (err) {
     console.error('[API] Sync error:', err.message);
@@ -162,14 +152,14 @@ app.post('/api/calendars/sync/clinics', async (req, res) => {
 
 /**
  * GET /api/calendars/sync/pending
- * List clinics pending sync to Firebase
+ * List confirmed clinics that have not been synced to the calendar yet
  */
 app.get('/api/calendars/sync/pending', async (req, res) => {
   try {
     const { data, error } = await supabase
       .from('mobile_clinics')
       .select('*')
-      .eq('status', 'approved')
+      .eq('status', 'confirmed')
       .is('synced_to_firebase_at', null)
       .order('clinic_date', { ascending: true });
 
@@ -243,6 +233,14 @@ app.use((err, req, res, next) => {
 });
 
 // ─── Startup ───────────────────────────────────────────────────────────────
+
+// Keep the calendar current without a manual trigger (hourly, plus at startup).
+if (process.env.CALENDAR_SYNC_CRON !== 'off') {
+  const runScheduledSync = () =>
+    calendarSync.syncAll().catch((err) => console.error('[CalendarSync] Scheduled sync failed:', err));
+  cron.schedule('0 * * * *', runScheduledSync, { timezone: 'America/Los_Angeles' });
+  runScheduledSync();
+}
 
 app.listen(PORT, () => {
   console.log(`\n VillageHub backend listening on port ${PORT}`);
