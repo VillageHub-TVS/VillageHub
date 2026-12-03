@@ -1,0 +1,11 @@
+# pip install -r requirements.txt
+python-dotenv
+supabase
+resend
+openai
+pydantic
+requests
+# only for server.py (the webhook that receives replies)
+fastapi
+uvicorn
+svix

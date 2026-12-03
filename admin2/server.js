@@ -6,8 +6,10 @@ import path from 'node:path';
 import { auth, config, db, getAdmin, grantAdmin, HttpError, missingConfig, root } from './lib/supabase.js';
 import { currentJob, getJob, readContacts, startScrape } from './lib/scraper.js';
 import { addWebsite, listWebsites, removeWebsite } from './lib/websites.js';
+import { automationSummary, getAutomationJob, latestAutomationJobs, startAutomation } from './lib/automation.js';
 
 const port = Number(process.env.PORT) || 4000;
+const CLINIC_STATUSES = ['pending_review', 'confirmed', 'needs_update', 'canceled'];
 const publicDir = path.join(root, 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
@@ -174,6 +176,35 @@ async function handleApi(req, res, parts) {
 
   if (resource === 'contacts' && !id && method === 'GET') return send(res, 200, readContacts());
 
+  if (resource === 'clinics') {
+    if (!id && method === 'GET') {
+      const all = new URL(req.url, 'http://localhost').searchParams.get('all') === '1';
+      const params = { order: 'clinic_date.asc.nullslast,start_time.asc.nullslast', limit: '200' };
+      if (!all) params.status = 'in.(pending_review,needs_update)';
+      return send(res, 200, await db.select('mobile_clinics', params));
+    }
+    if (id && parts[2] === 'status' && method === 'POST') {
+      const { status } = await readBody(req);
+      if (!CLINIC_STATUSES.includes(status)) throw new HttpError(400, `Status must be one of: ${CLINIC_STATUSES.join(', ')}.`);
+      const updated = await db.update('mobile_clinics', { id: `eq.${id}` }, { status });
+      if (!updated.length) throw new HttpError(404, 'Clinic not found.');
+      return send(res, 200, updated[0]);
+    }
+  }
+
+  if (resource === 'automation') {
+    if (!id && method === 'GET') return send(res, 200, { summary: await automationSummary(), jobs: latestAutomationJobs() });
+    if (id === 'job' && parts[2] && method === 'GET') {
+      const job = getAutomationJob(parts[2]);
+      if (!job) throw new HttpError(404, 'Unknown job.');
+      return send(res, 200, job);
+    }
+    if ((id === 'send-emails' || id === 'extract') && !parts[2] && method === 'POST') {
+      const body = await readBody(req);
+      return send(res, 202, startAutomation(id, { preview: body.preview === true }, admin));
+    }
+  }
+
   if (resource === 'admins') {
     if (!id && method === 'GET') {
       return send(res, 200, await db.select('admin_users', { select: 'id,user_id,email,active,created_at', active: 'is.true', order: 'created_at.asc' }));
@@ -236,6 +267,18 @@ http
       return res.end('Method not allowed');
     }
     serveStatic(res, pathname);
+  })
+  .on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${port} is already in use — admin2 is probably still running in another terminal.\n` +
+          'Press Ctrl+C in that terminal, or run this in PowerShell, then try again:\n' +
+          `  Stop-Process -Id (Get-NetTCPConnection -LocalPort ${port}).OwningProcess -Force`
+      );
+      process.exitCode = 1;
+    } else {
+      throw e;
+    }
   })
   .listen(port, () => {
     console.log(`admin2 running at http://localhost:${port}`);

@@ -67,6 +67,7 @@ const icons = {
   overview: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5v9a.5.5 0 0 1-.5.5H4.5a.5.5 0 0 1-.5-.5z"/><path d="M9 20v-6h6v6"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 10h16"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 13h4l2 3h4l2-3h4M8 9l3 2 5-4"/></svg>',
+  'email-scraper': '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
   organization: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.2"/></svg>',
 };
 
@@ -75,6 +76,7 @@ const links = [
   { page: 'calendar', label: 'Calendar', href: '/calendar' },
   { page: 'inbox', label: 'Inbox', href: '/inbox' },
   { page: 'organization-detail', label: 'Organization', href: '/organization-detail' },
+  { page: 'email-scraper', label: 'Email scraper', href: '/email-scraper' },
 ];
 
 const pageTitles = {

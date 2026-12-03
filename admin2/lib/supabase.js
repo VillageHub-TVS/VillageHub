@@ -6,19 +6,25 @@ import { fileURLToPath } from 'node:url';
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // ---------- .env ----------
-(function loadEnv() {
+// admin2/.env first; email-automation/.env can also hold that folder's keys.
+for (const file of [path.join(root, '.env'), path.join(root, 'email-automation', '.env')]) {
   let text;
   try {
-    text = fs.readFileSync(path.join(root, '.env'), 'utf8');
+    text = fs.readFileSync(file, 'utf8');
   } catch {
-    return;
+    continue;
   }
   for (const line of text.split(/\r?\n/)) {
     const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (!m || process.env[m[1]] !== undefined) continue;
-    process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (!m || process.env[m[1]]) continue; // already set: keep it
+    // Strip surrounding quotes, including curly ones pasted from Word, Docs or chat apps.
+    const value = m[2]
+      .trim()
+      .replace(/^[\u201C\u201D\u2018\u2019"']+|[\u201C\u201D\u2018\u2019"']+$/g, '')
+      .trim();
+    if (value) process.env[m[1]] = value;
   }
-})();
+}
 
 const env = (...names) => names.map((n) => process.env[n]?.trim()).find(Boolean) ?? '';
 
@@ -35,7 +41,7 @@ function projectUrl(raw) {
 export const config = {
   url: projectUrl(env('SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_URL')),
   anonKey: env('SUPABASE_ANON_KEY', 'EXPO_PUBLIC_SUPABASE_ANON_KEY'),
-  serviceKey: env('SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SERVICE_KEY', 'SUPABASE_KEY'),
+  serviceKey: env('SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_KEY', 'SUPABASE_KEY'),
 };
 
 export function missingConfig() {

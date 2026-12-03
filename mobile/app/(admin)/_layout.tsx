@@ -37,6 +37,7 @@ export default function AdminLayout() {
       <Tabs.Screen name="manageChores" options={{ title: 'Manage Chores', tabBarIcon: ({ color }) => <Ionicons name="checkmark-circle" size={28} color={color} /> }} />
       <Tabs.Screen name="reviewFeedback" options={{ title: 'Feedback', tabBarIcon: ({ color }) => <Ionicons name="mail" size={28} color={color} /> }} />
       <Tabs.Screen name="calendars" options={{ title: 'Calendar', tabBarIcon: ({ color }) => <Ionicons name="calendar-outline" size={28} color={color} /> }} />
+      <Tabs.Screen name="resourceManager" options={{ title: 'Resources', tabBarIcon: ({ color }) => <Ionicons name="globe-outline" size={28} color={color} /> }} />
     </Tabs>
   );
 }

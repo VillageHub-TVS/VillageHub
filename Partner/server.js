@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleDateOverrideApi, handleOperatingHoursApi } from './operating-hours-api.js';
+import { handleApi } from './scraper-api.js';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3000;
@@ -17,6 +18,7 @@ const routes = {
   '/create-account': { page: 'create-account', title: 'Create account' },
   '/set-operating-hours': { page: 'set-operating-hours', title: 'Set operating hours' },
   '/login': { page: 'login', title: 'Log in' },
+  '/email-scraper': { page: 'email-scraper', title: 'Email scraper' },
 };
 const scripts = new Set([
   'sidebar.js',
@@ -32,6 +34,7 @@ const scripts = new Set([
   'partner-entry.js',
   'create-account.js',
   'set-operating-hours.js',
+  'email-scraper.js',
 ]);
 
 function sendPage(res, route) {
@@ -56,7 +59,7 @@ function sendPage(res, route) {
   res.end(html);
 }
 
-http.createServer((req, res) => {
+http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.pathname;
 
@@ -70,12 +73,14 @@ http.createServer((req, res) => {
     return;
   }
 
+  if (await handleApi(req, res, pathname)) return;
+
   if (req.method !== 'GET') {
     res.writeHead(405, { Allow: 'GET' });
     res.end('Method not allowed');
     return;
   }
-  
+
   if (pathname === '/') {
     res.writeHead(302, { Location: `/login${url.search}` });
     res.end();

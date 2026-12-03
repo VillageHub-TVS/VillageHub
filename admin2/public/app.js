@@ -151,16 +151,21 @@ window.addEventListener('popstate', () => session && route());
 // ---------- Resource Manager ----------
 let websites = [];
 let pollTimer = null;
+const autoTimers = {};
 function stopPolling() {
   clearInterval(pollTimer);
   pollTimer = null;
+  for (const k of Object.keys(autoTimers)) {
+    clearInterval(autoTimers[k]);
+    delete autoTimers[k];
+  }
 }
 
 function renderResources() {
   document.title = 'Resource Manager · VillageHub Admin';
   $('page').innerHTML = `
     <h1>Resource Manager</h1>
-    <p class="page-intro">Keep the list of partner websites up to date, then run the scraper to find each one's contact email.</p>
+    <p class="page-intro">Keep the list of partner websites up to date, find their contact emails, then email them about mobile clinics and process their replies.</p>
     <div class="banner" id="res-error" hidden></div>
     <div class="grid">
       <div class="stack">
@@ -183,7 +188,7 @@ function renderResources() {
             <label class="field"><span>Extra pages per site</span><input id="max-pages" type="number" min="0" max="20" value="4"></label>
             <label class="field"><span>Emails per site <span class="hint">(0 = all)</span></span><input id="top-n" type="number" min="0" max="50" value="0"></label>
           </div>
-          <label class="check"><input id="upload" type="checkbox"> Also add new emails to the Supabase <b>contacts</b> table</label>
+          <label class="check"><input id="upload" type="checkbox"><span>Also add new emails to the Supabase <b>contacts</b> table</span></label>
           <button class="btn primary" id="run-button" type="button">Run scraper</button>
           <div id="job" hidden></div>
         </section>
@@ -196,6 +201,38 @@ function renderResources() {
         <div class="table-wrap" id="sites"><p class="empty">Loading…</p></div>
       </section>
     </div>
+    <section class="panel" style="margin-top:16px">
+      <div class="panel-head">
+        <h2>Email automation</h2>
+        <button class="btn small" id="auto-refresh" type="button">Refresh</button>
+      </div>
+      <p class="panel-sub" id="auto-summary">Loading…</p>
+      <div class="grid">
+        <div class="auto-card">
+          <h3>Send weekly emails</h3>
+          <p class="panel-sub">Emails every active contact asking about mobile clinics next week. Each contact gets it at most once per week. <span class="hint">Runs main.py</span></p>
+          <p class="error-text" id="send-missing" hidden></p>
+          <label class="check"><input id="send-preview" type="checkbox"> Preview only — don't send anything</label>
+          <button class="btn primary" id="send-button" type="button">Send emails</button>
+          <div id="send-job" hidden></div>
+        </div>
+        <div class="auto-card">
+          <h3>Process replies</h3>
+          <p class="panel-sub">Reads new replies with AI and saves any clinics they mention to the <b>mobile_clinics</b> table for review. <span class="hint">Runs extract.py</span></p>
+          <p class="error-text" id="extract-missing" hidden></p>
+          <button class="btn primary" id="extract-button" type="button">Process replies</button>
+          <div id="extract-job" hidden></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel" style="margin-top:16px">
+      <div class="panel-head">
+        <h2>Clinics to review <span class="count" id="clinic-count"></span></h2>
+        <label class="check" style="margin:0"><input id="clinic-all" type="checkbox"><span>Show confirmed and canceled too</span></label>
+      </div>
+      <p class="panel-sub">Clinics found in replies start as <b>pending review</b>. Check the details, then confirm them.</p>
+      <div class="table-wrap" id="clinics"><p class="empty">Loading…</p></div>
+    </section>
     <section class="panel" style="margin-top:16px">
       <h2>Contacts found <span class="count" id="contacts-meta"></span></h2>
       <div class="table-wrap" id="contacts" style="margin-top:8px"><p class="empty">Loading…</p></div>
@@ -369,9 +406,182 @@ function renderResources() {
     }
   };
 
+  // ---------- email automation ----------
+  let summary = null;
+  const AUTO = {
+    'send-emails': { box: 'send-job', button: 'send-button', label: () => ($('send-preview').checked ? 'Preview emails' : 'Send emails'), busy: 'Working…' },
+    extract: { box: 'extract-job', button: 'extract-button', label: () => 'Process replies', busy: 'Processing…' },
+  };
+  $('send-preview').onchange = () => {
+    if (!autoTimers['send-emails']) $('send-button').textContent = AUTO['send-emails'].label();
+  };
+
+  const renderAuto = (kind, job) => {
+    const cfg = AUTO[kind];
+    const running = job.status === 'running' || job.status === 'queued';
+    const button = $(cfg.button);
+    const missing = summary?.missing_settings?.[kind] ?? [];
+    const blocked = missing.length && !(kind === 'send-emails' && $('send-preview').checked);
+    button.disabled = running || Boolean(blocked);
+    button.innerHTML = running ? `<span class="spinner"></span> ${cfg.busy}` : cfg.label();
+    const box = $(cfg.box);
+    if (job.status === 'idle') return void (box.hidden = true);
+    const openLog = box.querySelector('details')?.open || job.status === 'failed';
+    const when = job.finished_at ? `Finished ${new Date(job.finished_at).toLocaleString()}` : job.started_at ? `Started ${new Date(job.started_at).toLocaleString()}` : '';
+    box.hidden = false;
+    box.className = `status ${job.status}`;
+    box.innerHTML = `${esc(job.message || job.status)}
+      ${when ? `<small>${esc(when)}${job.started_by ? ` by ${esc(job.started_by)}` : ''}</small>` : ''}
+      ${job.log?.length ? `<details class="log"${openLog ? ' open' : ''}><summary>Script output</summary><pre>${esc(job.log.join('\n'))}</pre></details>` : ''}`;
+  };
+
+  const renderSummary = () => {
+    if (!summary) return;
+    const known = (v) => v !== null && v !== undefined;
+    const week = new Date(`${summary.week.monday}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const parts = [];
+    if (known(summary.active_contacts)) parts.push(plural(summary.active_contacts, 'active contact'));
+    if (known(summary.sent_for_week)) parts.push(`${summary.sent_for_week} emailed for the week of ${week}`);
+    if (known(summary.pending_replies)) parts.push(`${summary.pending_replies} ${summary.pending_replies === 1 ? 'reply' : 'replies'} waiting`);
+    if (summary.needs_review) parts.push(`${summary.needs_review} need manual review`);
+    $('auto-summary').textContent = parts.join(' · ') || `Next week starts ${week}.`;
+    for (const kind of Object.keys(AUTO)) {
+      const missing = summary.missing_settings[kind];
+      const el = $(kind === 'send-emails' ? 'send-missing' : 'extract-missing');
+      el.textContent = missing.length ? `Add ${missing.join(', ')} to admin2/.env and restart admin2 to use this.` : '';
+      el.hidden = !missing.length;
+    }
+  };
+
+  const loadAutomation = async () => {
+    try {
+      const data = await api('/automation');
+      summary = data.summary;
+      renderSummary();
+      for (const kind of Object.keys(AUTO)) {
+        renderAuto(kind, data.jobs[kind]);
+        if (data.jobs[kind].status === 'running' && !autoTimers[kind]) pollAuto(kind, data.jobs[kind].job_id);
+      }
+    } catch (e) {
+      if (failed(e)) $('auto-summary').textContent = `Couldn't load email automation: ${e.message}`;
+    }
+  };
+
+  const pollAuto = (kind, jobId) => {
+    clearInterval(autoTimers[kind]);
+    autoTimers[kind] = setInterval(async () => {
+      try {
+        const job = await api(`/automation/job/${encodeURIComponent(jobId)}`);
+        renderAuto(kind, job);
+        if (job.status !== 'running') {
+          clearInterval(autoTimers[kind]);
+          delete autoTimers[kind];
+          loadAutomation();
+          if (kind === 'extract') loadClinics();
+        }
+      } catch (e) {
+        clearInterval(autoTimers[kind]);
+        delete autoTimers[kind];
+        if (failed(e)) renderAuto(kind, { status: 'failed', message: e.message });
+      }
+    }, 2000);
+  };
+
+  const startAuto = async (kind, body = {}) => {
+    renderAuto(kind, { status: 'queued', message: 'Starting…' });
+    try {
+      const job = await api(`/automation/${kind}`, { method: 'POST', body: JSON.stringify(body) });
+      renderAuto(kind, job);
+      pollAuto(kind, job.job_id);
+    } catch (e) {
+      if (failed(e)) renderAuto(kind, { status: 'failed', message: e.message });
+    }
+  };
+
+  $('send-button').onclick = () => {
+    const preview = $('send-preview').checked;
+    const count = summary?.active_contacts;
+    if (!preview) {
+      const who = count === null || count === undefined ? 'every active contact' : plural(count, 'active contact');
+      if (!confirm(`Send the weekly mobile clinic email to ${who} now?\n\nReal emails will go out and can't be unsent. Contacts already emailed for this week are skipped.`)) return;
+    }
+    startAuto('send-emails', { preview });
+  };
+
+  $('extract-button').onclick = () => {
+    const waiting = summary?.pending_replies;
+    if (waiting === 0 && !confirm('There are no new replies waiting. Run it anyway?')) return;
+    startAuto('extract');
+  };
+
+  $('auto-refresh').onclick = () => {
+    loadAutomation();
+    loadClinics();
+  };
+
+  // ---------- clinics to review ----------
+  let clinics = [];
+  const STATUS_LABEL = { pending_review: 'pending review', confirmed: 'confirmed', needs_update: 'needs update', canceled: 'canceled' };
+  const fmtTime = (t) => (t ? t.slice(0, 5) : '');
+  const renderClinics = () => {
+    const waiting = clinics.filter((c) => c.status === 'pending_review' || c.status === 'needs_update').length;
+    $('clinic-count').textContent = `(${waiting} waiting)`;
+    if (!clinics.length) {
+      $('clinics').innerHTML = '<p class="empty">Nothing to review. New clinics show up here after you process replies.</p>';
+      return;
+    }
+    $('clinics').innerHTML = `<table><thead><tr><th>Clinic</th><th>Date</th><th>Time</th><th>Location</th><th>Services</th><th>Status</th><th></th></tr></thead><tbody>${clinics
+      .map((c) => {
+        const time = [fmtTime(c.start_time), fmtTime(c.end_time)].filter(Boolean).join('–');
+        const notes = [c.insurance_required === true ? 'Insurance required' : c.insurance_required === false ? 'No insurance needed' : '', c.eligibility_notes]
+          .filter(Boolean).join(' · ');
+        return `<tr>
+          <td>${esc(c.clinic_name || 'Unnamed clinic')}${notes ? `<div class="muted" style="font-size:12px;margin-top:2px">${esc(notes)}</div>` : ''}</td>
+          <td>${c.clinic_date ? esc(new Date(`${c.clinic_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })) : '<span class="muted">—</span>'}</td>
+          <td>${time ? esc(time) : '<span class="muted">—</span>'}</td>
+          <td>${c.location ? esc(c.location) : '<span class="muted">—</span>'}</td>
+          <td>${(c.services ?? []).length ? esc(c.services.join(', ')) : '<span class="muted">—</span>'}</td>
+          <td><span class="badge ${esc(c.status)}">${esc(STATUS_LABEL[c.status] ?? c.status)}</span></td>
+          <td class="actions">${c.status === 'confirmed' ? '' : `<button class="btn small" data-confirm="${esc(c.id)}" type="button">Confirm</button>`}</td>
+        </tr>`;
+      }).join('')}</tbody></table>`;
+  };
+  const loadClinics = async () => {
+    try {
+      clinics = await api(`/clinics${$('clinic-all').checked ? '?all=1' : ''}`);
+      renderClinics();
+    } catch (e) {
+      if (failed(e)) $('clinics').innerHTML = `<p class="empty">Couldn't load clinics: ${esc(e.message)}</p>`;
+    }
+  };
+  $('clinic-all').onchange = loadClinics;
+  $('clinics').onclick = async (e) => {
+    const b = e.target.closest('[data-confirm]');
+    if (!b) return;
+    const clinic = clinics.find((c) => String(c.id) === b.dataset.confirm);
+    if (!clinic) return;
+    b.disabled = true;
+    b.innerHTML = '<span class="spinner"></span>';
+    try {
+      const updated = await api(`/clinics/${encodeURIComponent(clinic.id)}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status: 'confirmed' }),
+      });
+      Object.assign(clinic, updated);
+      if (!$('clinic-all').checked) clinics = clinics.filter((c) => c !== clinic);
+      renderClinics();
+    } catch (err) {
+      b.disabled = false;
+      b.textContent = 'Confirm';
+      if (failed(err)) showError(`Couldn't confirm ${clinic.clinic_name || 'clinic'}: ${err.message}`);
+    }
+  };
+
   loadSites();
   loadContacts();
   loadRuns();
+  loadAutomation();
+  loadClinics();
   api('/scrape-contacts')
     .then((job) => {
       renderJob(job);
