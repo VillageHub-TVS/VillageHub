@@ -1,7 +1,7 @@
 import { mountSidebar, partnerPageUrl, partnerProfile } from './sidebar.js';
 import {
   appendScheduleRows, defaultTimezone, formatDate, formatTimezone,
-  getScheduleDays, loadSchedule, scheduleTableStyles,
+  getDayHours, getDayPlan, getScheduleDays, loadSchedule, parseLocation, scheduleTableStyles,
 } from './calendar-schedule.js';
 
 mountSidebar();
@@ -15,6 +15,16 @@ content.innerHTML = `
   <p class="overview-intro">Manage your hours, locations, and community connections in one place.</p>
   <div class="overview-grid">
     <div class="overview-stack">
+      <section class="overview-card overview-today" aria-labelledby="today-title">
+        <div class="overview-card-top">
+          <h2 id="today-title">Today at a glance</h2>
+          <span id="today-status" class="overview-status" hidden></span>
+        </div>
+        <p id="today-hours" aria-live="polite">Loading hours…</p>
+        <p id="today-date"></p>
+        <p id="today-location" hidden></p>
+        <a class="overview-button" href="${calendarUrl}">Manage today’s schedule${arrow}</a>
+      </section>
       <section class="overview-card">
         <div class="overview-card-top">
           <h2 id="coming-up-title">Coming up</h2>
@@ -73,6 +83,12 @@ style.textContent = `
     display: block; padding: 11px 14px; border: 1px solid #d8e3db; border-radius: 8px;
     background: #fff; text-align: center;
   }
+  .overview-today { padding: 23px; background: #005d4e; color: #fff; }
+  .overview-today h2, .overview-status { font-size: 10px; font-weight: 750; text-transform: uppercase; }
+  .overview-status { padding: 6px 8px; border-radius: 5px; background: #f4e58b; color: #15483d; }
+  #today-hours { margin: 18px 0 14px; font-size: clamp(25px, 2.55vw, 38px); font-weight: 650; line-height: 1.2; }
+  #today-location { white-space: pre-line; }
+  .overview-today .overview-button { margin-top: 15px; }
   .overview-muted { color: #526961; }
   .overview-type { color: #005f50; }
   .overview-inbox { background: #e3eee6; }
@@ -96,6 +112,16 @@ function renderSchedule(schedule, pendingLabel) {
   const [today, ...upcoming] = getScheduleDays(timezone);
   const dateLabel = formatDate(today, true);
   content.querySelector('#overview-date').textContent = dateLabel;
+  content.querySelector('#today-date').textContent = dateLabel;
+  const hours = getDayHours(schedule, today);
+  content.querySelector('#today-hours').textContent = pendingLabel ?? hours.label;
+  const status = content.querySelector('#today-status');
+  status.textContent = hours.status;
+  status.hidden = Boolean(pendingLabel) || hours.label === hours.status;
+  const plan = getDayPlan(schedule, today);
+  const location = content.querySelector('#today-location');
+  location.textContent = plan.open ? (parseLocation(plan.location)?.lines.join('\n') ?? 'Location unavailable') : '';
+  location.hidden = !plan.open;
   appendScheduleRows(content.querySelector('tbody'), upcoming.slice(0, 2), schedule, pendingLabel);
   const timezoneLabel = formatTimezone(timezone);
   content.querySelector('.schedule-timezone').textContent = timezoneLabel;

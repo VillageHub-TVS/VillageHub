@@ -1,7 +1,7 @@
 import { mountSidebar, partnerPageUrl } from './sidebar.js';
 import {
   defaultTimezone, formatDate, formatTimezone, getDayHours, getDayPlan, getScheduleDays, isoDate,
-  loadSchedule, parseLocation, schedulePanelStyles, workspacePageStyles,
+  loadSchedule, org, parseLocation, schedulePanelStyles, workspacePageStyles,
 } from './calendar-schedule.js';
 
 mountSidebar();
@@ -51,7 +51,7 @@ content.innerHTML = `
       <section class="calendar-panel calendar-regular">
         <h2>Your regular schedule</h2>
         <p class="regular-summary" id="regular-summary">Loading hours…</p>
-        <a class="calendar-button" href="${partnerPageUrl('/weekly-operation-hours')}">Manage weekly hours</a>
+        <a class="calendar-button" href="/set-operating-hours?${new URLSearchParams({ org })}">Manage weekly hours</a>
       </section>
     </div>
   </div>
