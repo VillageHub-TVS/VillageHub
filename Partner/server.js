@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handleOperatingHoursApi } from './operating-hours-api.js';
+import { handleDateOverrideApi, handleOperatingHoursApi } from './operating-hours-api.js';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3000;
@@ -61,6 +61,11 @@ http.createServer((req, res) => {
 
   if (pathname === '/api/operating-hours') {
     handleOperatingHoursApi(req, res, url);
+    return;
+  }
+
+  if (pathname === '/api/date-override') {
+    handleDateOverrideApi(req, res, url);
     return;
   }
 
