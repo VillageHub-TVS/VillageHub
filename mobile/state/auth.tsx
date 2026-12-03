@@ -26,11 +26,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsubscribe = subscribeToAuthState(async (nextUser) => {
-      setUser(nextUser);
       if (nextUser) {
+        // Mark the profile as loading *before* exposing the user, so screens don't
+        // briefly see a signed-in user with no profile and treat them as a non-admin.
+        setProfile(undefined);
+        setUser(nextUser);
         const { profile: p } = await getResidentProfileByUid(nextUser.uid);
         setProfile(p);
       } else {
+        setUser(null);
         setProfile(null);
       }
     });
