@@ -8,6 +8,9 @@
     "dev": "node --watch --env-file-if-exists=.env server.js"
   },
   "engines": {
-    "node": ">=22.9.0"
+    "node": ">=18"
+  },
+  "dependencies": {
+    "expo": "^58.0.26"
   }
 }
