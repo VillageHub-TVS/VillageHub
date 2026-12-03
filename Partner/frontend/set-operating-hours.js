@@ -1,17 +1,21 @@
-// Partner/set-operating-hours.js
+// Partner/frontend/set-operating-hours.js
 // Signup step 2 of 2: "Set your open hours."
-// This is a standalone page (server.js omits the sidebar for it), so it does not use sidebar.js.
+// This is a standalone page (app.js omits the sidebar for it), so it does not use sidebar.js.
+// Step 1 (create-account.js) creates the account and signs the partner in; the
+// hours API saves for the session's organization.
+
+import { ApiError, HOME_PAGE, api, loadSession, loginPath } from './portal-api.js';
 
 /* ------------------------------------------------------------------
    Config
 ------------------------------------------------------------------- */
 const API_URL = '/api/operating-hours';
-const ORG_KEY = 'partnerOrgId';        // step 1 (create-account) should store the new organization's id here
-const DRAFT_KEY = 'partnerHoursDraft'; // keeps edits if the user goes back to step 1 and returns
-const NEXT_PAGE = '/overview';
+const DRAFT_KEY_PREFIX = 'partnerHoursDraft:'; // + organization id; keeps edits if the user goes back to step 1
+const NEXT_PAGE = HOME_PAGE;
 const BACK_PAGE = '/create-account';
 const MAX_RANGES_PER_DAY = 3;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const SAVE_FAILED = 'Couldn’t save your hours. Check your connection and try again.';
 
 const DEFAULT_STATE = {
   timezone: 'America/Los_Angeles',
@@ -36,28 +40,20 @@ function store(action, key, value) {
   return null;
 }
 
-function getOrgId() {
-  const fromUrl = new URLSearchParams(window.location.search).get('org'); // handy for testing
-  if (fromUrl) store('set', ORG_KEY, fromUrl);
-  return fromUrl || store('get', ORG_KEY) || '';
-}
-
-function readDraft() {
+function readDraft(key) {
   try {
-    const draft = JSON.parse(store('get', DRAFT_KEY));
+    const draft = JSON.parse(store('get', key));
     return draft && Array.isArray(draft.days) && draft.days.length === 7 ? draft : null;
   } catch {
     return null;
   }
 }
 
-const orgId = getOrgId();
-
 /* ------------------------------------------------------------------
    Styles
 ------------------------------------------------------------------- */
 const styles = `
-  :root { --green: #2a5e4f; --green-dark: #224e41; --ink: #1e3a31; --muted: #66746d; --line: #dfe4dd; --tint: #e4eee6; --field: #f6f7f1; --error: #a63d2f; }
+  :root { --green: #2a5e4f; --green-dark: #224e41; --primary: #03614e; --ink: #1e3a31; --muted: #66746d; --line: #dfe4dd; --tint: #e4eee6; --field: #f6f7f1; --cream: #f7f7f1; --error: #a63d2f; }
   * { box-sizing: border-box; }
   body { min-width: 320px; margin: 0; background: #fff; color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   .sh-root { min-height: 100vh; margin: 0; padding: 0; }
@@ -126,7 +122,7 @@ const styles = `
 
   .sh-note { margin: 12px 0 14px !important; color: var(--muted); font-size: 11px; }
   .sh-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .sh-btn { display: flex; align-items: center; justify-content: center; padding: 13px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); cursor: pointer; font-size: 12px; font-weight: 650; text-align: center; text-decoration: none; }
+  .sh .sh-btn { display: flex; align-items: center; justify-content: center; padding: 13px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); cursor: pointer; font-size: 12px; font-weight: 650; text-align: center; text-decoration: none; }
   .sh-btn:hover { background: var(--field); }
   .sh-btn.primary { border-color: var(--green); background: var(--green); color: #fff; }
   .sh-btn.primary:hover { background: var(--green-dark); }
@@ -134,16 +130,36 @@ const styles = `
   .sh-status { min-height: 18px; margin-top: 10px !important; font-size: 12px; }
   .sh-status.bad { color: var(--error); }
 
+  .sh-day-short { display: none; }
+
+  /* Narrow screens follow the phone design: cream page, white schedule card,
+     short day names, full-width primary button with a text link under it. */
   @media (max-width: 900px) {
+    body { background: var(--cream); }
     .sh { grid-template-columns: 1fr; }
-    .sh-panel { padding: 20px 24px; gap: 0; }
-    .sh-tagline { margin-top: 10px !important; }
-    .sh-mid, .sh-foot { display: none; }
-    .sh-main { align-items: flex-start; padding: 28px 20px 48px; }
+    .sh-panel { display: none; }
+    .sh-main { align-items: flex-start; padding: 28px 24px 40px; }
+    .sh-form { display: flex; max-width: 520px; min-height: calc(100vh - 68px); flex-direction: column; }
+    .sh-step { font-size: 11px; }
+    .sh-form h1 { font-size: 30px; }
+    .sh-lede { font-size: 14px; line-height: 1.5; }
+    .sh-tz { padding: 14px 36px 14px 12px; border-radius: 8px; font-size: 13px; }
+    .sh-week { padding: 10px 16px; border: 0; background: #fff; }
+    .sh-day { grid-template-columns: 82px 1fr; }
+    .sh-day-name { font-size: 13px; }
+    .sh-day-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .sh-day-short { display: inline; }
+    .sh-time { background: var(--cream); font-size: 13px; }
+    .sh-range { grid-template-columns: 1fr 10px 1fr auto; gap: 6px; }
+    .sh-closed { font-size: 13px; }
+    .sh-buttons { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 32px; }
+    .sh .sh-btn.primary { order: 1; min-height: 50px; border-color: var(--primary); border-radius: 10px; background: var(--primary); font-size: 15px; }
+    .sh-step { color: var(--primary); }
+    .sh .sh-back { order: 2; padding: 6px; border: 0; background: none; color: var(--green-dark); font-size: 13px; }
+    .sh .sh-back:hover { background: none; text-decoration: underline; }
   }
-  @media (max-width: 520px) {
+  @media (max-width: 360px) {
     .sh-day { grid-template-columns: 1fr; }
-    .sh-buttons { grid-template-columns: 1fr; }
   }
   @media (prefers-reduced-motion: reduce) {
     .sh-switch .track, .sh-switch .track::after { transition: none; }
@@ -175,8 +191,7 @@ if (content) {
         <section class="sh-glance" aria-label="Today at a glance">
           <p class="sh-eyebrow">Today at a glance</p>
           <p class="sh-glance-hours" data-glance-hours></p>
-          <!-- TODO: fill from the address entered in step 1 -->
-          <address>12345 Whatever St.<br>Richmond, CA 91234</address>
+          <address data-glance-location></address>
           <p class="sh-open"><span class="sh-dot" data-glance-dot></span><span data-glance-status></span></p>
         </section>
       </div>
@@ -188,9 +203,7 @@ if (content) {
         <p class="sh-step">Step 2 of 2 · Availability</p>
         <h1>Set your open hours.</h1>
         <p class="sh-lede">A weekly schedule your community can count on. You can adjust any date later.</p>
-        <p class="sh-notice" role="alert" data-notice hidden>
-          We couldn’t find your organization. <a href="${BACK_PAGE}">Go back to organization details</a> to continue.
-        </p>
+        <p class="sh-notice" role="alert" data-notice hidden></p>
         <select class="sh-tz" aria-label="Time zone">
           <option value="America/Los_Angeles">Pacific Time · Los Angeles</option>
           <option value="America/Denver">Mountain Time · Denver</option>
@@ -200,21 +213,41 @@ if (content) {
         <ul class="sh-week"></ul>
         <p class="sh-note">These hours apply at your organization’s default location. Date-specific changes won’t affect this schedule.</p>
         <div class="sh-buttons">
-          <a class="sh-btn" href="${BACK_PAGE}">← Back to organization details</a>
-          <button type="button" class="sh-btn primary" data-create>Create organization account →</button>
+          <a class="sh-btn sh-back" href="${BACK_PAGE}">← Back to organization details</a>
+          <button type="button" class="sh-btn primary" data-create disabled>Create organization account →</button>
         </div>
         <p class="sh-status" role="status" aria-live="polite"></p>
       </div>
     </section>`;
   content.replaceChildren(root);
-  initEditor(root);
+  start(root);
+}
+
+// The hours belong to the signed-in organization, so nothing is editable
+// until the session is confirmed.
+async function start(root) {
+  let organization;
+  try {
+    organization = await loadSession();
+  } catch (error) {
+    const notice = root.querySelector('[data-notice]');
+    notice.textContent = `Couldn’t load your organization. ${error.message}`;
+    notice.hidden = false;
+    return;
+  }
+  if (!organization) {
+    window.location.assign(loginPath());
+    return;
+  }
+  initEditor(root, organization);
 }
 
 /* ------------------------------------------------------------------
    Editor
 ------------------------------------------------------------------- */
-function initEditor(root) {
-  const draft = readDraft();
+function initEditor(root, organization) {
+  const draftKey = `${DRAFT_KEY_PREFIX}${organization.id}`;
+  const draft = readDraft(draftKey);
   let state = clone(draft || DEFAULT_STATE);
   let saving = false;
   let ready = false; // don't write a draft until the user (or a restore) has actually set state
@@ -226,7 +259,8 @@ function initEditor(root) {
   const glanceHours = root.querySelector('[data-glance-hours]');
   const glanceStatus = root.querySelector('[data-glance-status]');
   const glanceDot = root.querySelector('[data-glance-dot]');
-  root.querySelector('[data-notice]').hidden = !!orgId;
+  root.querySelector('[data-glance-location]').textContent =
+    organization.location?.trim() || 'Add your location in organization details.';
 
   /* ---------- Time helpers ---------- */
   const pad = (n) => String(n).padStart(2, '0');
@@ -337,7 +371,14 @@ function initEditor(root) {
       sw.append(cb, track);
       const nm = document.createElement('span');
       nm.className = 'sh-day-name';
-      nm.textContent = name;
+      const longName = document.createElement('span');
+      longName.className = 'sh-day-long';
+      longName.textContent = name;
+      const shortName = document.createElement('span');
+      shortName.className = 'sh-day-short';
+      shortName.setAttribute('aria-hidden', 'true');
+      shortName.textContent = name.slice(0, 3);
+      nm.append(longName, shortName);
       head.append(sw, nm);
 
       const right = document.createElement('div');
@@ -408,10 +449,10 @@ function initEditor(root) {
     });
 
     tzEl.value = state.timezone;
-    createBtn.disabled = !orgId || saving || Object.keys(errors).length > 0;
+    createBtn.disabled = saving || Object.keys(errors).length > 0;
     createBtn.textContent = saving ? 'Creating…' : 'Create organization account →';
     updateGlance();
-    if (ready) store('set', DRAFT_KEY, JSON.stringify(state));
+    if (ready) store('set', draftKey, JSON.stringify(state));
   }
 
   function setStatus(msg, kind = '') {
@@ -420,7 +461,11 @@ function initEditor(root) {
   }
 
   /* ---------- Server calls ---------- */
-  const endpoint = `${API_URL}?org=${encodeURIComponent(orgId)}`;
+  function signInAgain(error) {
+    if (!(error instanceof ApiError) || error.status !== 401) return false;
+    window.location.assign(loginPath());
+    return true;
+  }
 
   function normalize(data) {
     const byDay = new Map((data.days || []).map((d) => [d.day_of_week, d]));
@@ -436,39 +481,31 @@ function initEditor(root) {
 
   // If this organization already has saved hours (and there's no unsaved draft), show them.
   async function load() {
-    if (!orgId || draft) return;
+    if (draft) return;
     try {
-      const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await api(API_URL);
       if (data.configured === false) return; // brand-new organization: keep the default schedule
       state = normalize(data);
       render();
-    } catch {
-      /* the defaults are fine for a new account */
+    } catch (error) {
+      if (signInAgain(error)) return;
+      setStatus(`Couldn’t load your saved hours, so a default schedule is shown. ${error.message}`, 'bad');
     }
   }
 
   async function createAccount() {
-    if (!orgId || saving || Object.keys(validate(state)).length) return;
+    if (saving || Object.keys(validate(state)).length) return;
     saving = true;
     setStatus('');
     render();
     try {
-      const res = await fetch(endpoint, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(state),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(res.status < 500 && data.error ? data.error : '');
-      }
-      store('remove', DRAFT_KEY);
+      await api(API_URL, { method: 'PUT', body: state });
+      store('remove', draftKey);
       window.location.assign(NEXT_PAGE);
     } catch (error) {
+      if (signInAgain(error)) return;
       saving = false;
-      setStatus(error.message || 'Couldn’t save your hours. Check your connection and try again.', 'bad');
+      setStatus(error.status > 0 && error.status < 500 ? error.message : SAVE_FAILED, 'bad');
       render();
     }
   }

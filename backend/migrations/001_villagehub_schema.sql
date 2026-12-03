@@ -371,6 +371,27 @@ create or replace trigger organizations_set_modified_at
   before update on public.organizations
   for each row execute function public.set_modified_at();
 
+-- Partners log in with their organization email, so the username is always
+-- the trimmed, lowercased email. Every insert or update that sets an email
+-- rewrites username to match; rows without an email keep their username.
+create or replace function public.sync_organization_username()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.email := nullif(lower(btrim(new.email)), '');
+  if new.email is not null then
+    new.username := new.email;
+  end if;
+  return new;
+end;
+$$;
+
+create or replace trigger organizations_sync_username
+  before insert or update of email, username on public.organizations
+  for each row execute function public.sync_organization_username();
+
 -- organization_hours_settings: one time zone per organization (read by Partner/operating-hours-api.js)
 create table if not exists public.organization_hours_settings ();
 alter table public.organization_hours_settings
@@ -665,15 +686,36 @@ begin
 end;
 $$;
 
+-- Password rule for partner logins, shared by the functions below. The
+-- Partner portal checks the same rule in Partner/organization-fields.js.
+-- bcrypt ignores everything after 72 bytes, so longer passwords are refused.
+select pg_temp.drop_other_overloads('assert_organization_password', 'p_password text', 'void');
+create or replace function public.assert_organization_password(p_password text)
+returns void
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if length(coalesce(p_password, '')) < 8 or p_password !~ '[0-9]' then
+    raise exception 'Password must be at least 8 characters and include a number.' using errcode = '22023';
+  end if;
+  if octet_length(p_password) > 72 then
+    raise exception 'Password must be at most 72 bytes.' using errcode = '22023';
+  end if;
+end;
+$$;
+
 -- Creates an organization with a bcrypt-hashed password; returns its id.
+-- The username is not a parameter: organizations_sync_username sets it to the
+-- normalized email, and a taken email fails on organizations_username_key.
 select pg_temp.drop_other_overloads('create_organization_account',
-  'p_username text, p_password text, p_name text, p_email text, p_phone_number text, p_category text, p_location text, p_description text',
+  'p_email text, p_password text, p_name text, p_phone_number text, p_category text, p_location text, p_description text',
   'bigint');
 create or replace function public.create_organization_account(
-  p_username text,
+  p_email text,
   p_password text,
   p_name text,
-  p_email text default null,
   p_phone_number text default null,
   p_category text default null,
   p_location text default null,
@@ -687,20 +729,19 @@ as $$
 declare
   new_id bigint;
 begin
-  if coalesce(btrim(p_username), '') = '' then
-    raise exception 'Username is required.' using errcode = '22023';
+  if coalesce(btrim(p_email), '') !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+    raise exception 'A valid organization email is required.' using errcode = '22023';
   end if;
   if coalesce(btrim(p_name), '') = '' then
     raise exception 'Organization name is required.' using errcode = '22023';
   end if;
-  if length(coalesce(p_password, '')) < 8 then
-    raise exception 'Password must be at least 8 characters.' using errcode = '22023';
-  end if;
+  perform public.assert_organization_password(p_password);
 
-  insert into organizations (name, username, password_hash, email, phone_number, category, location, description)
+  insert into organizations (name, email, password_hash, phone_number, category, location, description)
   values (
-    btrim(p_name), btrim(p_username), crypt(p_password, gen_salt('bf', 10)),
-    p_email, p_phone_number, p_category, p_location, p_description
+    btrim(p_name), p_email, crypt(p_password, gen_salt('bf', 10)),
+    nullif(btrim(p_phone_number), ''), nullif(btrim(p_category), ''),
+    nullif(btrim(p_location), ''), nullif(btrim(p_description), '')
   )
   returning id into new_id;
 
@@ -717,9 +758,7 @@ security definer
 set search_path = public, extensions, pg_temp
 as $$
 begin
-  if length(coalesce(p_password, '')) < 8 then
-    raise exception 'Password must be at least 8 characters.' using errcode = '22023';
-  end if;
+  perform public.assert_organization_password(p_password);
 
   update organizations
   set password_hash = crypt(p_password, gen_salt('bf', 10))
@@ -731,7 +770,8 @@ begin
 end;
 $$;
 
--- Returns the organization id when the username and password match, else null.
+-- Returns the organization id when the username (the organization email) and
+-- password match, else null.
 select pg_temp.drop_other_overloads('verify_organization_login', 'p_username text, p_password text', 'bigint');
 create or replace function public.verify_organization_login(p_username text, p_password text)
 returns bigint
@@ -751,11 +791,12 @@ $$;
 -- only be reachable with the service role key. The password functions run as
 -- their owner so they can use pgcrypto in the extensions schema.
 revoke execute on function public.save_weekly_hours(bigint, text, jsonb) from public, anon, authenticated;
-revoke execute on function public.create_organization_account(text, text, text, text, text, text, text, text) from public, anon, authenticated;
+revoke execute on function public.assert_organization_password(text) from public, anon, authenticated;
+revoke execute on function public.create_organization_account(text, text, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function public.set_organization_password(bigint, text) from public, anon, authenticated;
 revoke execute on function public.verify_organization_login(text, text) from public, anon, authenticated;
 grant execute on function public.save_weekly_hours(bigint, text, jsonb) to service_role;
-grant execute on function public.create_organization_account(text, text, text, text, text, text, text, text) to service_role;
+grant execute on function public.create_organization_account(text, text, text, text, text, text, text) to service_role;
 grant execute on function public.set_organization_password(bigint, text) to service_role;
 grant execute on function public.verify_organization_login(text, text) to service_role;
 

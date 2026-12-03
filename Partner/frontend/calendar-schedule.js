@@ -1,6 +1,6 @@
-export const defaultTimezone = 'America/Los_Angeles';
+import { api } from './portal-api.js';
 
-export const org = new URLSearchParams(window.location.search).get('org') || '1';
+export const defaultTimezone = 'America/Los_Angeles';
 
 export function getScheduleDays(timezone) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -125,10 +125,9 @@ export const schedulePanelStyles = `
   .calendar-button:disabled { opacity: 0.55; cursor: not-allowed; }
 `;
 
-export async function loadSchedule() {
-  const response = await fetch(`/api/operating-hours?${new URLSearchParams({ org })}`);
-  if (!response.ok) throw new Error('Unable to load operating hours.');
-  return response.json();
+// The signed-in organization's weekly hours, location, and date overrides.
+export function loadSchedule() {
+  return api('/api/operating-hours');
 }
 
 export function appendScheduleRows(body, dates, schedule, missingLabel) {
