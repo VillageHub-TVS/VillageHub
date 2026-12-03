@@ -131,7 +131,7 @@ export function mountSidebar() {
     </section>
     <nav class="navigation" aria-label="Main navigation">${navigation}</nav>
     <footer class="sidebar-footer">
-      ${currentPage === 'overview' ? '<span id="sidebar-timezone"></span>' : ''}
+      ${['overview', 'calendar', 'edit-date'].includes(currentPage) ? '<span id="sidebar-timezone"></span>' : ''}
       <strong>${partnerProfile.name}</strong>
       <span>${partnerProfile.email}</span>
       <a class="logout-link" href="/login">Log out</a>
