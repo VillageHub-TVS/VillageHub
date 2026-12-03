@@ -10,6 +10,6 @@ Install Node.js 18 or newer, then from this folder run:
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The server redirects to the overview page. Use `npm run dev` to restart the server automatically when its files change.
+Open [http://localhost:3000](http://localhost:3000). The server redirects to the login page. Use `npm run dev` to restart the server automatically when its files change.
 
 The listening port can be changed with the `PORT` environment variable.

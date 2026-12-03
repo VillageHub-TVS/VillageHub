@@ -174,17 +174,6 @@ function mountFlowPage(title, actions = []) {
   content.replaceChildren(card);
 }
 
-export function mountLogin() {
-  mountFlowPage('Log in', [{ label: 'Sign up', href: '/create-account' }]);
-}
-
-export function mountCreateAccount() {
-  mountFlowPage('Create account', [
-    { label: 'Log in', href: '/login' },
-    { label: 'Continue to set regular operating hours', href: '/set-operating-hours' },
-  ]);
-}
-
 export function mountOperatingHours() {
   mountFlowPage('Set operating hours');
 }

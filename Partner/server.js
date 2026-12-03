@@ -29,6 +29,7 @@ const scripts = new Set([
   'organization-detail.js',
   'edit-organizations.js',
   'login.js',
+  'partner-entry.js',
   'create-account.js',
   'set-operating-hours.js',
 ]);
@@ -71,7 +72,7 @@ http.createServer((req, res) => {
   }
   
   if (pathname === '/') {
-    res.writeHead(302, { Location: '/overview' });
+    res.writeHead(302, { Location: `/login${url.search}` });
     res.end();
     return;
   }
