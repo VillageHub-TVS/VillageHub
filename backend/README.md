@@ -18,7 +18,7 @@ dropped or rewritten.
 
 | File | What it does |
 |---|---|
-| `migrations/001_villagehub_schema.sql` | Resident app tables (one per Firestore collection), partner organization tables, the partner hours and login functions, and row level security |
+| `migrations/001_villagehub_schema.sql` | Resident app tables (one per Firestore collection), partner organization tables, the partner hours and login functions, the email pipeline tables (created only when missing), and row level security |
 | `migrations/002_test_seed.sql` | Fictional test data. Run after `001`. Skip it on a production database. |
 
 ### Run
@@ -36,4 +36,4 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/migrations/002_test_seed.sql
 
 Row level security is on for every table and there are no public policies yet, because the mobile app still signs residents in with Firebase. Use the service role key from a server (the Partner portal does). Never ship it in the mobile app. The schema grants the service role read and write access to its tables explicitly, since newer Supabase projects no longer expose new tables to the API roles; anon and signed-in users get no access.
 
-Partner logins use `create_organization_account`, `verify_organization_login`, and `set_organization_password`. Passwords are stored as bcrypt hashes, and only the service role can call these functions. The sample organization in the test data has no password; set one with `set_organization_password`.
+Partner logins use `create_organization_account`, `verify_organization_login`, and `set_organization_password`. Passwords are stored as bcrypt hashes, and only the service role can call these functions. `partner_accounts` links a Supabase Auth user to an organization as an alternative sign-in path. The sample organization in the test data has no password; set one with `set_organization_password`.
