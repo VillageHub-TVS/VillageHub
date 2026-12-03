@@ -1,7 +1,8 @@
-import { mountSidebar, partnerPageUrl } from './sidebar.js';
+import { mountSidebar } from './sidebar.js';
+import { api } from './portal-api.js';
 import {
   defaultTimezone, formatDate, formatRanges, formatTime, formatTimezone, getDayPlan, getScheduleDays,
-  isoDate, loadSchedule, org, parseLocation, schedulePanelStyles, workspacePageStyles,
+  isoDate, loadSchedule, parseLocation, schedulePanelStyles, workspacePageStyles,
 } from './calendar-schedule.js';
 
 mountSidebar();
@@ -9,7 +10,7 @@ mountSidebar();
 const weekdayNames = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 
 function pageUrl(path, params = {}) {
-  const url = new URL(partnerPageUrl(path), window.location.origin);
+  const url = new URL(path, window.location.origin);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return `${url.pathname}${url.search}`;
 }
@@ -23,7 +24,7 @@ function parseIsoDate(value) {
 const content = document.querySelector('#page-content');
 content.innerHTML = `
   <div class="workspace-header">
-    <span>Partner workspace / <a id="crumb-calendar" href="${partnerPageUrl('/calendar')}">Calendar</a> / Edit date</span>
+    <span>Partner workspace / <a id="crumb-calendar" href="/calendar">Calendar</a> / Edit date</span>
     <span id="edit-today-label"></span>
   </div>
   <h1>Edit hours &amp; location</h1>
@@ -81,7 +82,7 @@ content.innerHTML = `
 
         <div class="edit-actions">
           <button type="submit" class="calendar-button calendar-button-primary" id="save-button">Save changes</button>
-          <a class="calendar-button" id="cancel-link" href="${partnerPageUrl('/calendar')}">Back to calendar</a>
+          <a class="calendar-button" id="cancel-link" href="/calendar">Back to calendar</a>
           <button type="button" class="reset-button" id="reset-button" hidden>Use weekly schedule</button>
         </div>
       </fieldset>
@@ -100,7 +101,7 @@ content.innerHTML = `
       <section class="calendar-panel calendar-regular">
         <h2 id="usual-title">Your regular schedule</h2>
         <p class="regular-summary" id="usual-summary">Loading hours…</p>
-        <a class="calendar-button" href="${partnerPageUrl('/weekly-operation-hours')}">Manage weekly hours</a>
+        <a class="calendar-button" href="/weekly-operation-hours">Manage weekly hours</a>
       </section>
     </div>
   </div>
@@ -322,16 +323,8 @@ function setBusy(busy) {
   $('#save-button').textContent = busy ? 'Saving…' : 'Save changes';
 }
 
-async function request(method, body) {
-  const params = new URLSearchParams({ org, date: isoDate(state.date) });
-  const response = await fetch(`/api/date-override?${params}`, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error ?? 'Something went wrong. Please try again.');
-  return data;
+function request(method, body) {
+  return api(`/api/date-override?${new URLSearchParams({ date: isoDate(state.date) })}`, { method, body });
 }
 
 function storeOverride(dateKey, override) {

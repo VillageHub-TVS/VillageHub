@@ -1,12 +1,12 @@
-import { mountSidebar, partnerPageUrl, partnerProfile } from './sidebar.js';
+import { mountSidebar } from './sidebar.js';
 import {
   appendScheduleRows, defaultTimezone, formatDate, formatTimezone,
   getDayHours, getDayPlan, getScheduleDays, loadSchedule, parseLocation, scheduleTableStyles,
 } from './calendar-schedule.js';
 
-mountSidebar();
+const organizationLoaded = mountSidebar();
 
-const calendarUrl = partnerPageUrl('/calendar');
+const calendarUrl = '/calendar';
 const arrow = '<span aria-hidden="true"> →</span>';
 const content = document.querySelector('#page-content');
 content.innerHTML = `
@@ -45,14 +45,14 @@ content.innerHTML = `
       </section>
       <section class="overview-card overview-inbox">
         <h2>Your community inbox</h2>
-        <p>${partnerProfile.email}</p>
+        <p id="overview-org-email"></p>
         <p class="overview-muted">Go to your inbox to view and reply to messages.</p>
-        <a class="overview-button" href="${partnerPageUrl('/inbox')}">Go to inbox${arrow}</a>
+        <a class="overview-button" href="/inbox">Go to inbox${arrow}</a>
       </section>
       <section class="overview-card">
-        <h2>${partnerProfile.name}</h2>
-        <p class="overview-type">${partnerProfile.type}</p>
-        <a href="${partnerPageUrl('/organization-detail')}">View organization details${arrow}</a>
+        <h2 id="overview-org-name">Loading…</h2>
+        <p class="overview-type" id="overview-org-category"></p>
+        <a href="/organization-detail">View organization details${arrow}</a>
       </section>
     </div>
   </div>
@@ -128,6 +128,13 @@ function renderSchedule(schedule, pendingLabel) {
   document.querySelector('#sidebar-timezone').textContent = timezoneLabel;
 }
 
+function renderOrganization(organization) {
+  content.querySelector('#overview-org-name').textContent = organization?.name ?? 'Organization unavailable';
+  content.querySelector('#overview-org-category').textContent = organization?.category ?? '';
+  content.querySelector('#overview-org-email').textContent = organization?.email ?? '';
+}
+
+organizationLoaded.then(renderOrganization);
 renderSchedule(null, 'Loading hours…');
 loadSchedule().then(
   (schedule) => renderSchedule(schedule),

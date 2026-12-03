@@ -1,3 +1,5 @@
+import { HOME_PAGE, LOGIN_PAGE, loadSession, loginPath, logout } from './portal-api.js';
+
 const styles = `
   :root {
     color: #23332e;
@@ -17,11 +19,6 @@ const styles = `
   .brand {
     display: flex; align-items: center; gap: 9px; min-height: 28px;
     color: #173a32; font-size: 13px; font-weight: 700; text-decoration: none;
-  }
-  .brand-mark {
-    display: grid; width: 26px; height: 28px; place-items: center;
-    border-radius: 6px; background: #f7e889; color: #17786c;
-    font-size: 15px; font-weight: 800;
   }
   .organization-card {
     display: flex; flex-direction: column; gap: 5px; margin-top: 20px;
@@ -44,19 +41,16 @@ const styles = `
   .nav-link.active { font-weight: 650; }
   .sidebar-footer { display: grid; gap: 10px; margin-top: auto; color: #718078; font-size: 9px; }
   .sidebar-footer strong { color: #28443a; font-size: 10px; }
-  .logout-link { width: fit-content; color: #087762; font-size: 10px; font-weight: 700; text-decoration: none; }
+  .sidebar-footer span { overflow-wrap: anywhere; }
+  .logout-link {
+    width: fit-content; padding: 0; border: 0; background: none; color: #087762; cursor: pointer;
+    font: inherit; font-size: 10px; font-weight: 700; text-decoration: none;
+  }
   .logout-link:hover { text-decoration: underline; }
+  .logout-link[disabled] { cursor: wait; opacity: .6; }
+  .sidebar-error { color: #a63d2f; }
   .page-content { min-height: 100vh; margin-left: 256px; padding: 32px; background: #fbfcfa; }
   .page-content h1 { margin: 0; color: #20362e; font-size: 24px; }
-  .login-page { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: #f7f9f6; }
-  .login-card { width: min(100%, 380px); padding: 30px; border: 1px solid #e5eae4; border-radius: 12px; background: #fff; }
-  .login-card h1 { margin: 20px 0 0; color: #20362e; font-size: 24px; }
-  .login-card-actions { display: grid; gap: 10px; margin-top: 20px; }
-  .login-card-actions a {
-    display: block; padding: 9px 12px; border: 1px solid #d5e0d8;
-    border-radius: 6px; color: #126d5e; text-align: center; text-decoration: none;
-  }
-  .login-card-actions a:hover { background: #e5eee7; }
   @media (max-width: 600px) {
     .sidebar { width: 210px; padding-right: 12px; padding-left: 12px; }
     .page-content { margin-left: 210px; padding: 24px 18px; }
@@ -83,28 +77,20 @@ const pageTitles = {
   'edit-organizations': 'Edit organization detail',
 };
 
-export const partnerProfile = {
-  name: 'Tiny Village Spirit Network',
-  type: 'Community organization',
-  email: 'partner@example.com',
-};
-
-export function partnerPageUrl(path) {
-  const org = new URLSearchParams(window.location.search).get('org');
-  return org ? `${path}?${new URLSearchParams({ org })}` : path;
-}
-
 function addStyles() {
   const style = document.createElement('style');
   style.textContent = styles;
   document.head.append(style);
 }
 
+const TIMEZONE_PAGES = ['overview', 'calendar', 'edit-date'];
+
+/** Renders the sidebar and resolves to the signed-in organization (null when unavailable). */
 export function mountSidebar() {
   addStyles();
   const sidebar = document.querySelector('#sidebar');
   const content = document.querySelector('#page-content');
-  if (!sidebar || !content) return;
+  if (!sidebar || !content) return Promise.resolve(null);
 
   const currentPage = document.body.dataset.page;
   const activePage = {
@@ -116,64 +102,72 @@ export function mountSidebar() {
     .map(({ page, label, href }) => {
       const active = page === activePage;
       const icon = page === 'organization-detail' ? icons.organization : icons[page];
-      return `<a class="nav-link${active ? ' active' : ''}" href="${partnerPageUrl(href)}"${active ? ' aria-current="page"' : ''}>
+      return `<a class="nav-link${active ? ' active' : ''}" href="${href}"${active ? ' aria-current="page"' : ''}>
         ${icon}<span>${label}</span>
       </a>`;
     })
     .join('');
 
   sidebar.innerHTML = `
-    <a class="brand" href="${partnerPageUrl('/overview')}">
+    <a class="brand" href="${HOME_PAGE}">
       <img class="sidebar-logo" src="/images/TVS_logo.png" alt=""><span>Partner portal</span>
     </a>
-    <section class="organization-card" aria-label="Current organization">
-      <strong>${partnerProfile.name}</strong><span>${partnerProfile.type}</span>
+    <section class="organization-card" aria-label="Current organization" aria-busy="true">
+      <strong data-org-name>Loading…</strong><span data-org-category></span>
     </section>
     <nav class="navigation" aria-label="Main navigation">${navigation}</nav>
     <footer class="sidebar-footer">
-      ${['overview', 'calendar', 'edit-date'].includes(currentPage) ? '<span id="sidebar-timezone"></span>' : ''}
-      <strong>${partnerProfile.name}</strong>
-      <span>${partnerProfile.email}</span>
-      <a class="logout-link" href="/login">Log out</a>
+      ${TIMEZONE_PAGES.includes(currentPage) ? '<span id="sidebar-timezone"></span>' : ''}
+      <strong data-org-name></strong>
+      <span data-org-email></span>
+      <button type="button" class="logout-link" data-logout>Log out</button>
+      <span class="sidebar-error" role="alert" data-logout-error></span>
     </footer>
   `;
   const title = pageTitles[currentPage] ?? links.find((link) => link.page === currentPage)?.label ?? 'Overview';
   content.innerHTML = `<h1>${title}</h1>`;
+
+  sidebar.querySelector('[data-logout]').addEventListener('click', () => handleLogout(sidebar));
+  return showOrganization(sidebar);
 }
 
-function mountFlowPage(title, actions = []) {
-  addStyles();
-  const content = document.querySelector('#page-content');
-  if (!content) return;
-
-  content.className = 'login-page';
-  const card = document.createElement('section');
-  card.className = 'login-card';
-
-  const brand = document.createElement('a');
-  brand.className = 'brand';
-  brand.href = '/overview';
-  brand.innerHTML = '<span class="brand-mark" aria-hidden="true">P</span><span>Partner portal</span>';
-
-  const heading = document.createElement('h1');
-  heading.textContent = title;
-  card.append(brand, heading);
-
-  if (actions.length) {
-    const actionList = document.createElement('div');
-    actionList.className = 'login-card-actions';
-    for (const { label, href } of actions) {
-      const link = document.createElement('a');
-      link.href = href;
-      link.textContent = label;
-      actionList.append(link);
+async function showOrganization(sidebar) {
+  const card = sidebar.querySelector('.organization-card');
+  const setText = (selector, text) => {
+    for (const node of sidebar.querySelectorAll(selector)) node.textContent = text;
+  };
+  try {
+    const organization = await loadSession();
+    if (!organization) {
+      window.location.assign(loginPath());
+      return null;
     }
-    card.append(actionList);
+    setText('[data-org-name]', organization.name);
+    setText('[data-org-category]', organization.category ?? '');
+    setText('[data-org-email]', organization.email ?? '');
+    return organization;
+  } catch (error) {
+    console.error('Unable to load the signed-in organization:', error);
+    setText('[data-org-name]', '');
+    const message = sidebar.querySelector('[data-org-category]');
+    message.className = 'sidebar-error';
+    message.textContent = 'Couldn’t load your organization. Refresh to try again.';
+    return null;
+  } finally {
+    card.removeAttribute('aria-busy');
   }
-
-  content.replaceChildren(card);
 }
 
-export function mountOperatingHours() {
-  mountFlowPage('Set operating hours');
+async function handleLogout(sidebar) {
+  const button = sidebar.querySelector('[data-logout]');
+  const message = sidebar.querySelector('[data-logout-error]');
+  button.disabled = true;
+  message.textContent = '';
+  try {
+    await logout();
+    window.location.assign(LOGIN_PAGE);
+  } catch (error) {
+    button.disabled = false;
+    message.textContent = `Couldn’t log out. ${error.message}`;
+  }
 }

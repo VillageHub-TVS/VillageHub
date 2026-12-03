@@ -1,7 +1,7 @@
-import { mountSidebar, partnerPageUrl } from './sidebar.js';
+import { mountSidebar } from './sidebar.js';
 import {
   defaultTimezone, formatDate, formatTimezone, getDayHours, getDayPlan, getScheduleDays, isoDate,
-  loadSchedule, org, parseLocation, schedulePanelStyles, workspacePageStyles,
+  loadSchedule, parseLocation, schedulePanelStyles, workspacePageStyles,
 } from './calendar-schedule.js';
 
 mountSidebar();
@@ -46,12 +46,12 @@ content.innerHTML = `
         <p class="selected-location" id="selected-location"></p>
         <p class="selected-note" id="selected-note" hidden></p>
         <p class="selected-meta" id="selected-meta"></p>
-        <a class="calendar-button calendar-button-primary" id="selected-edit" href="${partnerPageUrl('/edit-date')}">Edit hours &amp; location</a>
+        <a class="calendar-button calendar-button-primary" id="selected-edit" href="/edit-date">Edit hours &amp; location</a>
       </section>
       <section class="calendar-panel calendar-regular">
         <h2>Your regular schedule</h2>
         <p class="regular-summary" id="regular-summary">Loading hours…</p>
-        <a class="calendar-button" href="/set-operating-hours?${new URLSearchParams({ org })}">Manage weekly hours</a>
+        <a class="calendar-button" href="/set-operating-hours">Manage weekly hours</a>
       </section>
     </div>
   </div>
@@ -261,9 +261,7 @@ function renderSelected() {
   const zoneName = timezone === defaultTimezone ? 'Pacific Time' : timezone.replaceAll('_', ' ');
   content.querySelector('#selected-meta').textContent = `${zoneName} · ${plan.override ? 'Changed for this date' : 'Weekly schedule'}`;
 
-  const editUrl = new URL(partnerPageUrl('/edit-date'), window.location.origin);
-  editUrl.searchParams.set('date', isoDate(date));
-  content.querySelector('#selected-edit').href = `${editUrl.pathname}${editUrl.search}`;
+  content.querySelector('#selected-edit').href = `/edit-date?${new URLSearchParams({ date: isoDate(date) })}`;
 }
 
 // "Mon–Fri · 9:00 am – 5:00 pm" lines, grouping consecutive days (Monday first) with the same hours.
