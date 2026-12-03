@@ -1,4 +1,4 @@
-// Partner/operating-hours-api.js
+// Partner/backend/operating-hours-api.js
 // Server-side only. Do NOT add this file to the `scripts` allowlist in server.js,
 // or the browser could download it.
 //

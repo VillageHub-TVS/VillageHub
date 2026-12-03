@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { handleDateOverrideApi, handleOperatingHoursApi } from './operating-hours-api.js';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
+const frontendDirectory = path.join(directory, '..', 'frontend');
 const port = Number(process.env.PORT) || 3000;
 const routes = {
   '/overview': { page: 'overview', title: 'Overview' },
@@ -89,7 +90,7 @@ http.createServer((req, res) => {
   }
 
   if (pathname === '/images/TVS_logo.png') {
-    fs.readFile(path.join(directory, '..', 'images', 'TVS_logo.png'), (error, image) => {
+    fs.readFile(path.join(directory, '..', '..', 'images', 'TVS_logo.png'), (error, image) => {
       if (error) {
         res.writeHead(500);
         res.end('Unable to load logo');
@@ -109,7 +110,7 @@ http.createServer((req, res) => {
     return;
   }
 
-  fs.readFile(path.join(directory, filename), (error, source) => {
+  fs.readFile(path.join(frontendDirectory, filename), (error, source) => {
     if (error) {
       console.error(`Unable to serve ${filename}:`, error.message);
       res.writeHead(500);

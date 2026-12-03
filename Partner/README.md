@@ -2,6 +2,9 @@
 
 This is a small JavaScript website served by Node.js. It has no third-party dependencies and does not use React Native.
 
+- `frontend/` contains the browser pages, shared UI modules, and frontend tests.
+- `backend/` contains the HTTP server and the Supabase operating-hours API.
+
 ## Run locally
 
 Install Node.js 22.9 or newer, then from this folder run:
