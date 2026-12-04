@@ -7,9 +7,10 @@ import {
   ActivityIndicator,
   ScrollView,
   RefreshControl,
-  Image,
 } from 'react-native';
-import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { router, Tabs } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Timestamp } from 'firebase/firestore';
 import { logoutResident } from '@/services/authService';
 import { listAnnouncements } from '@/services/announcementService';
@@ -17,9 +18,9 @@ import { listChoresForUser } from '@/services/choreService';
 import { listUsersBookings } from '@/services/roomBookingService';
 import { useAuth } from '@/state/auth';
 
-const TEAL = '#1a7a6e';
-const DARK_TEAL = '#0f5a51';
-const GRAY_BOX = '#e8e8e8';
+const TEAL = '#007D70';
+const DARK_TEAL = '#00564B';
+const CREAM = '#F7F5D0';
 
 type Announcement = {
   id: string;
@@ -34,7 +35,9 @@ type Booking = {
   title: string;
   site?: string;
   reservedSpot?: string;
+  type?: string;
   checkIn?: { seconds?: number } | Date;
+  checkOut?: { seconds?: number } | Date;
   approved?: boolean;
 };
 
@@ -47,10 +50,6 @@ type ChoreRow = {
   isCompleted?: boolean;
 };
 
-const MAX_VISIBLE_ITEMS = 3;
-const ROW_HEIGHT_PX = 110;
-const cappedScrollMaxHeight = MAX_VISIBLE_ITEMS * ROW_HEIGHT_PX;
-
 const toDate = (value?: { seconds?: number } | Date | Timestamp): Date => {
   if (!value) return new Date(0);
   if (value instanceof Date) return value;
@@ -61,29 +60,27 @@ const toDate = (value?: { seconds?: number } | Date | Timestamp): Date => {
   return new Date(0);
 };
 
-// Gray bubbly section box with inner ScrollView
 function SectionBox({
   title,
   children,
   empty,
+  maxHeight,
 }: {
   title: string;
   children?: React.ReactNode;
-  empty?: boolean;
+  empty?: string;
+  maxHeight: number;
 }) {
   return (
     <View style={styles.sectionBox}>
       <Text style={styles.sectionBoxTitle}>{title}</Text>
       {empty ? (
-        <View style={styles.sectionBoxBody}>
-          <View style={styles.emptyCard} />
-        </View>
+        <Text style={styles.emptySection}>{empty}</Text>
       ) : (
         <ScrollView
-          style={[styles.sectionBoxBody, { maxHeight: cappedScrollMaxHeight }]}
-          contentContainerStyle={{ gap: 8, paddingBottom: 2 }}
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}>
+          style={{ maxHeight }}
+          contentContainerStyle={styles.sectionItems}
+          nestedScrollEnabled>
           {children}
         </ScrollView>
       )}
@@ -91,9 +88,55 @@ function SectionBox({
   );
 }
 
-// White card inside a section
 function ItemCard({ children }: { children: React.ReactNode }) {
   return <View style={styles.itemCard}>{children}</View>;
+}
+
+function AnnouncementCard({ announcement }: { announcement: Announcement }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Pressable
+      style={styles.announcement}
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      onPress={() => setExpanded((value) => !value)}>
+      <Text style={styles.announcementTitle} numberOfLines={expanded ? undefined : 1}>
+        {announcement.title}
+      </Text>
+      <View style={styles.announcementBody}>
+        {!!announcement.description && (
+          <Text style={styles.announcementDescription} numberOfLines={expanded ? undefined : 2}>
+            {announcement.description}
+          </Text>
+        )}
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={DARK_TEAL} style={styles.announcementChevron} />
+      </View>
+      {expanded && (announcement.category || announcement.dueDate) && (
+        <Text style={styles.cardMeta}>
+          {[announcement.category, announcement.dueDate && `Due ${dayLabel(toDate(announcement.dueDate))}`].filter(Boolean).join(' | ')}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+function dayLabel(date: Date) {
+  const today = new Date();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === tomorrow.toDateString()) return 'Tomorrow';
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function bookingTime(booking: Booking) {
+  const start = toDate(booking.checkIn);
+  const time = (date: Date) => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const end = booking.checkOut ? toDate(booking.checkOut) : null;
+  const endLabel = end && end > start
+    ? `–${end.toDateString() === start.toDateString() ? '' : `${dayLabel(end)} `}${time(end)}`
+    : '';
+  return `${dayLabel(start)} ${time(start)}${endLabel}`;
 }
 
 export default function UserDashboard() {
@@ -155,7 +198,8 @@ export default function UserDashboard() {
   }
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <Tabs.Screen options={{ headerShown: false }} />
       <ScrollView
         style={styles.outerScroll}
         contentContainerStyle={styles.content}
@@ -172,191 +216,91 @@ export default function UserDashboard() {
           </Pressable>
         </View>
 
-        {/* New Announcements */}
-        <SectionBox title="Announcements" empty={announcements.length === 0}>
-          {announcements.map((a) => (
-            <ItemCard key={a.id}>
-              <Text style={styles.cardTitle} numberOfLines={1}>{a.title}</Text>
-              {!!a.description && (
-                <Text style={styles.cardDesc} numberOfLines={2}>{a.description}</Text>
-              )}
-              <Text style={styles.cardMeta}>
-                {(a.category ?? 'general').toUpperCase()} • Due{' '}
-                {toDate(a.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-              </Text>
-            </ItemCard>
-          ))}
-        </SectionBox>
 
-        {/*  Chores */}
-        <SectionBox title="My Chores" empty={chores.length === 0}>
-          {chores.map((c) => (
-            <ItemCard key={c.id}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle} numberOfLines={1}>{c.title}</Text>
-                {c.isCompleted !== undefined && (
-                  <Text style={[styles.badge, c.isCompleted ? styles.badgeDone : styles.badgeOpen]}>
-                    {c.isCompleted ? 'Done' : 'To do'}
-                  </Text>
-                )}
-              </View>
-              {!!c.description && (
-                <Text style={styles.cardDesc} numberOfLines={2}>{c.description}</Text>
-              )}
-              <Text style={styles.cardMeta}>
-                {c.site ?? '—'}
-                {c.dueDate ? ` • Due ${toDate(c.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
-              </Text>
-            </ItemCard>
-          ))}
-        </SectionBox>
+        <ScrollView
+          style={styles.announcementList}
+          contentContainerStyle={styles.announcementItems}
+          nestedScrollEnabled
+          accessibilityLabel="Announcements">
+          {announcements.length ? announcements.map((announcement) => (
+            <AnnouncementCard key={announcement.id} announcement={announcement} />
+          )) : <Text style={styles.cardMeta}>No announcements yet.</Text>}
+        </ScrollView>
 
-        {/* Upcoming Bookings */}
-        <SectionBox title="Upcoming Bookings" empty={upcomingBookings.length === 0}>
-          {upcomingBookings.map((b) => (
-            <ItemCard key={b.id}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle} numberOfLines={1}>{b.title}</Text>
-                <Text style={[styles.badge, b.approved ? styles.badgeDone : styles.badgeOpen]}>
-                  {b.approved ? 'Approved' : 'Pending'}
+        <SectionBox title="My Chores" maxHeight={260} empty={chores.length ? undefined : 'No chores assigned.'}>
+          {chores.map((chore) => {
+            const due = chore.dueDate ? toDate(chore.dueDate) : null;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const overdue = due && due < today && !chore.isCompleted;
+            return (
+              <ItemCard key={chore.id}>
+                <View style={styles.cardHeading}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>{chore.title}</Text>
+                  {overdue ? <Text style={styles.overdue}>Overdue</Text> : null}
+                  {chore.isCompleted ? <Text style={styles.cardMeta}>Done</Text> : null}
+                </View>
+                {!!chore.description && <Text style={styles.cardDesc} numberOfLines={2}>{chore.description}</Text>}
+                <Text style={styles.cardMeta}>
+                  {[chore.site, due && `Due ${dayLabel(due)}`].filter(Boolean).join(' | ')}
                 </Text>
+              </ItemCard>
+            );
+          })}
+        </SectionBox>
+
+        <SectionBox title="Upcoming Bookings" maxHeight={132} empty={upcomingBookings.length ? undefined : 'No upcoming bookings.'}>
+          {upcomingBookings.map((booking) => (
+            <ItemCard key={booking.id}>
+              <View style={styles.cardHeading}>
+                <Text style={styles.cardTitle} numberOfLines={1}>{booking.reservedSpot || booking.title}</Text>
+                {booking.approved === false && <Text style={styles.cardMeta}>Pending</Text>}
               </View>
-              <Text style={styles.cardDesc} numberOfLines={1}>
-                {b.site ?? 'Unknown site'} • {b.reservedSpot ?? 'Unknown spot'}
-              </Text>
               <Text style={styles.cardMeta}>
-                Check-in {toDate(b.checkIn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                {[booking.type?.toUpperCase(), bookingTime(booking)].filter(Boolean).join(' | ')}
               </Text>
             </ItemCard>
           ))}
         </SectionBox>
 
+        <Pressable style={styles.feedbackBtn} accessibilityRole="button" onPress={() => router.navigate('/(user)/feedback')}>
+          <Text style={styles.feedbackText}>Make Feedback</Text>
+        </Pressable>
       </ScrollView>
-
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#ffffff' },
+  container: { flex: 1, backgroundColor: CREAM },
   center: { justifyContent: 'center', alignItems: 'center' },
   outerScroll: { flex: 1 },
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 56,
-    paddingBottom: 16,
-    gap: 20,
+  content: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 16, gap: 16 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  welcomeText: { flex: 1, fontSize: 24, color: DARK_TEAL },
+  welcomeBold: { fontWeight: '800' },
+  logoutBtn: { backgroundColor: DARK_TEAL, paddingVertical: 8, paddingHorizontal: 13, borderRadius: 999 },
+  logoutText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  announcementList: { maxHeight: 216 },
+  announcementItems: { gap: 10, paddingBottom: 1 },
+  announcement: {
+    backgroundColor: '#FFF8B5', borderColor: TEAL, borderWidth: 1, borderLeftWidth: 4,
+    borderRadius: 5, paddingHorizontal: 12, paddingVertical: 9, gap: 5,
   },
-
-  // header
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  headerLogo: {
-    width: 64,
-    height: 64,
-    resizeMode: 'contain',
-  },
-  brandName: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: DARK_TEAL,
-  },
-  welcomeText: {
-    fontSize: 22,
-    color: TEAL,
-    flexShrink: 1,
-  },
-  welcomeBold: {
-    fontWeight: '800',
-    color: TEAL,
-  },
-
-  // gray bubbly section box
-  sectionBox: {
-    backgroundColor: GRAY_BOX,
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  sectionBoxTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  sectionBoxBody: {
-    padding: 10,
-  },
-  emptyCard: {
-    height: 80,
-  },
-
-  // white item card
-  itemCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    padding: 14,
-    gap: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  rowBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cardTitle: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1a1a1a',
-  },
-  cardDesc: {
-    fontSize: 13,
-    color: '#555',
-  },
-  cardMeta: {
-    fontSize: 11,
-    color: '#999',
-    fontWeight: '500',
-  },
-
-  // badges
-  badge: {
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    fontSize: 11,
-    fontWeight: '700',
-    overflow: 'hidden',
-  },
-  badgeOpen: {
-    color: '#825102',
-    backgroundColor: '#F9EFD9',
-  },
-  badgeDone: {
-    color: '#205A30',
-    backgroundColor: '#E3F2DA',
-  },
-
-  // logout
-  logoutBtn: {
-    backgroundColor: TEAL,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-  },
-  logoutText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 13,
-  },
+  announcementTitle: { color: DARK_TEAL, fontWeight: '700', fontSize: 16 },
+  announcementBody: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  announcementDescription: { flex: 1, color: DARK_TEAL, fontSize: 13 },
+  announcementChevron: { marginLeft: 'auto' },
+  sectionBox: { backgroundColor: TEAL, borderRadius: 16, padding: 11, gap: 9 },
+  sectionBoxTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  sectionItems: { gap: 7, paddingBottom: 1 },
+  emptySection: { color: '#fff', fontSize: 13, paddingBottom: 4 },
+  itemCard: { backgroundColor: CREAM, borderRadius: 13, paddingHorizontal: 14, paddingVertical: 8, gap: 2 },
+  cardHeading: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  cardTitle: { flexShrink: 1, color: DARK_TEAL, fontSize: 15, fontWeight: '800' },
+  cardDesc: { color: DARK_TEAL, fontSize: 12 },
+  cardMeta: { color: '#316C60', fontSize: 11, fontWeight: '600' },
+  overdue: { color: '#9E3429', fontWeight: '700', fontSize: 11 },
+  feedbackBtn: { marginHorizontal: 10, borderRadius: 999, padding: 12, alignItems: 'center', backgroundColor: TEAL },
+  feedbackText: { color: '#fff', fontWeight: '800', fontSize: 17 },
 });
