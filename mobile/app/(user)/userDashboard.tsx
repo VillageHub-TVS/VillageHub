@@ -65,15 +65,35 @@ function SectionBox({
   children,
   empty,
   maxHeight,
+  titleIcon,
+  onOpen,
+  footer,
 }: {
   title: string;
   children?: React.ReactNode;
   empty?: string;
   maxHeight: number;
+  titleIcon?: keyof typeof Ionicons.glyphMap;
+  onOpen?: () => void;
+  footer?: React.ReactNode;
 }) {
+  const heading = (
+    <>
+      {titleIcon && <Ionicons name={titleIcon} size={19} color="#fff" />}
+      <Text style={styles.sectionBoxTitle}>{title}</Text>
+    </>
+  );
   return (
     <View style={styles.sectionBox}>
-      <Text style={styles.sectionBoxTitle}>{title}</Text>
+      {onOpen ? (
+        <Pressable style={styles.sectionHeading} accessibilityRole="button"
+          accessibilityLabel={`Open ${title}`} onPress={onOpen} hitSlop={6}>
+          {heading}
+          <Ionicons name="arrow-forward" size={19} color="#fff" />
+        </Pressable>
+      ) : (
+        <View style={styles.sectionHeading}>{heading}</View>
+      )}
       {empty ? (
         <Text style={styles.emptySection}>{empty}</Text>
       ) : (
@@ -84,6 +104,7 @@ function SectionBox({
           {children}
         </ScrollView>
       )}
+      {footer}
     </View>
   );
 }
@@ -227,7 +248,12 @@ export default function UserDashboard() {
           )) : <Text style={styles.cardMeta}>No announcements yet.</Text>}
         </ScrollView>
 
-        <SectionBox title="My Chores" maxHeight={260} empty={chores.length ? undefined : 'No chores assigned.'}>
+        <SectionBox
+          title="My Chores"
+          titleIcon="checkmark-circle"
+          onOpen={() => router.navigate('/(user)/chores')}
+          maxHeight={260}
+          empty={chores.length ? undefined : 'No chores assigned.'}>
           {chores.map((chore) => {
             const due = chore.dueDate ? toDate(chore.dueDate) : null;
             const today = new Date();
@@ -249,7 +275,17 @@ export default function UserDashboard() {
           })}
         </SectionBox>
 
-        <SectionBox title="Upcoming Bookings" maxHeight={132} empty={upcomingBookings.length ? undefined : 'No upcoming bookings.'}>
+        <SectionBox
+          title="Upcoming Bookings"
+          titleIcon="calendar"
+          maxHeight={132}
+          empty={upcomingBookings.length ? undefined : 'No upcoming bookings.'}
+          footer={
+            <Pressable style={styles.manageBookingBtn} accessibilityRole="button"
+              onPress={() => router.navigate('/(user)/bookings')}>
+              <Text style={styles.manageBookingText}>Manage booking</Text>
+            </Pressable>
+          }>
           {upcomingBookings.map((booking) => (
             <ItemCard key={booking.id}>
               <View style={styles.cardHeading}>
@@ -292,8 +328,11 @@ const styles = StyleSheet.create({
   announcementDescription: { flex: 1, color: DARK_TEAL, fontSize: 13 },
   announcementChevron: { marginLeft: 'auto' },
   sectionBox: { backgroundColor: TEAL, borderRadius: 16, padding: 11, gap: 9 },
-  sectionBoxTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  sectionBoxTitle: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '800' },
   sectionItems: { gap: 7, paddingBottom: 1 },
+  manageBookingBtn: { minHeight: 40, borderRadius: 999, padding: 8, justifyContent: 'center', alignItems: 'center', backgroundColor: CREAM },
+  manageBookingText: { color: DARK_TEAL, fontSize: 13, fontWeight: '800' },
   emptySection: { color: '#fff', fontSize: 13, paddingBottom: 4 },
   itemCard: { backgroundColor: CREAM, borderRadius: 13, paddingHorizontal: 14, paddingVertical: 8, gap: 2 },
   cardHeading: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
