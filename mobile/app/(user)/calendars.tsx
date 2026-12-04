@@ -1,6 +1,6 @@
 ﻿import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { router, Tabs } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView, LayoutAnimation, Modal, Platform, Pressable, RefreshControl, ScrollView,
@@ -313,12 +313,9 @@ function CalendarScreen({ uid, name }: { uid: string; name: string }) {
   const close = () => { if (!saving) setSheet(null); };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <Tabs.Screen options={{ headerShown: false, tabBarStyle: { display: 'none' } }} />
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <Tabs.Screen options={{ headerShown: false }} />
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={forest} />}>
-        <Pressable accessibilityRole="button" onPress={() => router.navigate('/(user)/userDashboard')} style={styles.back}>
-          <Ionicons name="chevron-back" size={16} color={ink} /><Text style={styles.detail}>Home</Text>
-        </Pressable>
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.eyebrow}>YOUR SCHEDULE</Text>
@@ -417,8 +414,7 @@ export default function UserCalendars() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: cream },
-  content: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 22, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 34, gap: 3 },
+  content: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 22, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerText: { flex: 1, gap: 5 },
   eyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1, color: ink },
