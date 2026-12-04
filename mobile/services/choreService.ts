@@ -75,7 +75,7 @@ export const deleteChore = async (choreId: string): Promise<void> => {
 
 export const listAllChores = async () => {
   const snap = await getDocs(collection(db, 'chores'));
-  const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const rows = snap.docs.map((d): { id: string; dueDate?: unknown } => ({ id: d.id, ...d.data() }));
   const dueMs = (row: { dueDate?: unknown }) => {
     const v = row.dueDate;
     if (v instanceof Timestamp) return v.toMillis();
@@ -158,7 +158,7 @@ export const markChoreCompleted = async (userId: string) => {
 export const listChoresForUser = async (userId: string) => {
   const q = query(collection(db, 'chores'), where('assignedTo', '==', userId));
   const snap = await getDocs(q);
-  const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const rows = snap.docs.map((d): { id: string; dueDate?: unknown } => ({ id: d.id, ...d.data() }));
   const dueMs = (row: { dueDate?: unknown }) => {
     const v = row.dueDate;
     if (v instanceof Timestamp) return v.toMillis();

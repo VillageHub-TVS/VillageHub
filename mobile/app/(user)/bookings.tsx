@@ -13,6 +13,8 @@ import {
   Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Tabs } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   addBooking,
   deleteBooking,
@@ -21,11 +23,12 @@ import {
 } from '@/services/roomBookingService';
 import { listAllBookables, listTypesForBookable, type Bookable } from '@/services/bookableService';
 
-const TEAL = '#1a7a6e';
-const DARK_TEAL = '#0f5a51';
-const YELLOW = '#f9e84e';
-const BG = '#ffffff';
-const GRAY_BOX = '#e8e8e8';
+const TEAL = '#007D70';
+const DARK_TEAL = '#00564B';
+const YELLOW = '#FFF8B5';
+const BG = '#F7F5D0';
+const SAGE = '#80B99F';
+const BORDER = '#A9C8A0';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -46,7 +49,8 @@ type Booking = {
   createdAt: any;
 };
 
-type TabKey = 'all' | 'pending' | 'approved';
+const bookingTabs = ['all', 'pending', 'approved', 'declined'] as const;
+type TabKey = (typeof bookingTabs)[number];
 
 const TIME_SLOTS = [
   'Morning (8AM – 12PM)',
@@ -64,9 +68,17 @@ function toDate(val: any): Date {
   return new Date(val);
 }
 
-function formatDate(val: any): string {
-  const d = toDate(val);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+function formatBookingTime(booking: Booking): string {
+  const start = toDate(booking.checkIn);
+  const end = toDate(booking.checkOut);
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const day = (date: Date) => date.toDateString() === tomorrow.toDateString()
+    ? 'Tomorrow'
+    : date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = (date: Date) => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const endLabel = start.toDateString() === end.toDateString() ? time(end) : `${day(end)} ${time(end)}`;
+  return `${day(start)} ${time(start)}–${endLabel}`;
 }
 
 // ── Inline Dropdown ───────────────────────────────────────────────────────────
@@ -169,14 +181,15 @@ export default function Bookings() {
   // ── Derived data ───────────────────────────────────────────────────────────
 
   const filtered = bookings.filter((b) => {
+    // Firestore currently distinguishes pending and approved only.
+    if (activeTab === 'declined') return false;
     if (activeTab === 'pending')  return !b.approved;
     if (activeTab === 'approved') return b.approved;
     return true;
   });
 
-  const totalCount    = bookings.length;
   const approvedCount = bookings.filter((b) => b.approved).length;
-  const pendingCount  = totalCount - approvedCount;
+  const pendingCount = bookings.length - approvedCount;
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
@@ -284,63 +297,50 @@ export default function Bookings() {
           <Text style={[styles.statusBadge, b.approved ? styles.statusApproved : styles.statusPending]}>
             {b.approved ? 'Approved' : 'Pending'}
           </Text>
+          <TouchableOpacity
+            style={styles.deleteBtn}
+            onPress={() => handleDelete(b.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`Delete booking ${b.title}`}
+            hitSlop={8}>
+            <Ionicons name="trash-outline" size={16} color="#9E3429" />
+          </TouchableOpacity>
         </View>
         {!!b.description && (
           <Text style={styles.cardDesc} numberOfLines={1}>{b.description}</Text>
         )}
         <View style={styles.cardMeta}>
-          {!!b.reservedSpot && (
-            <View style={styles.metaPill}>
-              <Ionicons name="home-outline" size={11} color={TEAL} />
-              <Text style={styles.metaPillText}>{b.reservedSpot}</Text>
-            </View>
-          )}
-          {!!b.type && (
-            <View style={styles.metaPill}>
-              <Ionicons name="pricetag-outline" size={11} color={TEAL} />
-              <Text style={styles.metaPillText}>{b.type}</Text>
-            </View>
-          )}
-          {!!b.timeSlot && (
-            <View style={styles.metaPill}>
-              <Ionicons name="time-outline" size={11} color={TEAL} />
-              <Text style={styles.metaPillText}>{b.timeSlot}</Text>
-            </View>
-          )}
+          {[...new Set([b.site, b.reservedSpot, b.type, b.timeSlot].filter(Boolean))].map((label) => (
+            <Text key={label} style={styles.metaPill}>{label}</Text>
+          ))}
         </View>
-        <Text style={styles.dueText}>{formatDate(b.checkIn)} → {formatDate(b.checkOut)}</Text>
+        <Text style={styles.dueText}>{formatBookingTime(b)}</Text>
       </View>
-
-      <TouchableOpacity
-        style={styles.deleteBtn}
-        onPress={() => handleDelete(b.id)}
-        accessibilityLabel="Delete booking">
-        <Ionicons name="trash-outline" size={16} color="#b91c1c" />
-      </TouchableOpacity>
     </View>
   );
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <Tabs.Screen options={{ headerShown: false }} />
       {/* Header */}
       <View style={styles.header}>
         <View>
           <Text style={styles.pageTitle}>Bookings</Text>
           <Text style={styles.pageSubtitle}>
-            {pendingCount} pending · {approvedCount} approved
+            {pendingCount} pending | {approvedCount} approved | 0 declined
           </Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={openModal}>
-          <Text style={styles.addBtnText}>+ New</Text>
+        <TouchableOpacity style={styles.addBtn} accessibilityRole="button" onPress={openModal}>
+          <Text style={styles.addBtnText}>New</Text>
         </TouchableOpacity>
       </View>
 
       {/* Stats */}
       <View style={styles.stats}>
         {[
-          { label: 'Total',    value: totalCount },
           { label: 'Pending',  value: pendingCount },
           { label: 'Approved', value: approvedCount },
+          { label: 'Declined', value: 0 },
         ].map((s) => (
           <View key={s.label} style={styles.statCard}>
             <Text style={styles.statLabel}>{s.label}</Text>
@@ -351,9 +351,11 @@ export default function Bookings() {
 
       {/* Tabs */}
       <View style={styles.tabs}>
-        {(['all', 'pending', 'approved'] as TabKey[]).map((tab) => (
+        {bookingTabs.map((tab) => (
           <TouchableOpacity
             key={tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === tab }}
             style={[styles.tab, activeTab === tab && styles.tabActive]}
             onPress={() => setActiveTab(tab)}>
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
@@ -372,7 +374,7 @@ export default function Bookings() {
           keyExtractor={(b) => b.id}
           renderItem={renderBooking}
           contentContainerStyle={styles.list}
-          ListEmptyComponent={<Text style={styles.empty}>No bookings here</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{activeTab === 'declined' ? 'No declined bookings' : 'No bookings here'}</Text>}
         />
       )}
 
@@ -475,7 +477,7 @@ export default function Bookings() {
           </View>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -484,71 +486,61 @@ export default function Bookings() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: BG },
 
-  // header
-  header:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', padding: 20, paddingTop: 56, paddingBottom: 12 },
-  pageTitle:    { fontSize: 26, fontWeight: '900', color: DARK_TEAL },
-  pageSubtitle: { fontSize: 13, color: TEAL, marginTop: 2, fontWeight: '500' },
-  addBtn:       { backgroundColor: TEAL, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999,
-                  shadowColor: TEAL, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6, elevation: 4 },
-  addBtnText:   { color: '#fff', fontSize: 13, fontWeight: '800' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 18, paddingBottom: 20 },
+  pageTitle: { fontSize: 26, fontWeight: '900', color: DARK_TEAL },
+  pageSubtitle: { fontSize: 13, color: DARK_TEAL, marginTop: 2 },
+  addBtn: { backgroundColor: DARK_TEAL, paddingHorizontal: 19, paddingVertical: 9, borderRadius: 999 },
+  addBtnText: { color: '#fff', fontSize: 14, fontWeight: '800' },
 
-  // stats
-  stats:     { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginBottom: 16 },
-  statCard:  { flex: 1, backgroundColor: GRAY_BOX, borderRadius: 16, padding: 14 },
-  statLabel: { fontSize: 11, color: TEAL, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
-  statValue: { fontSize: 24, fontWeight: '900', color: DARK_TEAL },
+  stats: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginBottom: 24 },
+  statCard: { flex: 1, backgroundColor: YELLOW, borderWidth: 1.5, borderColor: TEAL, borderRadius: 13, paddingHorizontal: 9, paddingVertical: 8 },
+  statLabel: { fontSize: 11, color: DARK_TEAL, fontWeight: '800', textTransform: 'uppercase' },
+  statValue: { fontSize: 26, fontWeight: '900', color: DARK_TEAL },
 
-  // tabs
-  tabs:          { flexDirection: 'row', marginHorizontal: 20, backgroundColor: GRAY_BOX, borderRadius: 999, padding: 4, marginBottom: 16 },
-  tab:           { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
-  tabActive:     { backgroundColor: TEAL },
-  tabText:       { fontSize: 13, color: TEAL, fontWeight: '600' },
-  tabTextActive: { color: '#fff', fontWeight: '800' },
+  tabs: { flexDirection: 'row', marginHorizontal: 16, backgroundColor: SAGE, borderRadius: 999, padding: 4, marginBottom: 16 },
+  tab: { flex: 1, minHeight: 33, justifyContent: 'center', paddingHorizontal: 2, borderRadius: 999, alignItems: 'center' },
+  tabActive: { backgroundColor: DARK_TEAL },
+  tabText: { fontSize: 12, color: '#123E35', fontWeight: '700', textAlign: 'center' },
+  tabTextActive: { color: '#fff' },
 
-  // list
-  list:  { paddingHorizontal: 20, paddingBottom: 32, gap: 10 },
-  empty: { textAlign: 'center', color: TEAL, fontSize: 14, marginTop: 48, fontWeight: '600' },
-
-  // card
-  card:       { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: GRAY_BOX,
-                padding: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-                shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
-  cardBody:   { flex: 1, gap: 5 },
-  cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
-  cardTitle:  { flex: 1, fontSize: 14, fontWeight: '700', color: DARK_TEAL },
-  statusBadge:    { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, fontSize: 11, fontWeight: '700', overflow: 'hidden' },
-  statusApproved: { backgroundColor: '#E3F2DA', color: '#205A30' },
-  statusPending:  { backgroundColor: '#F9EFD9', color: '#825102' },
-  cardDesc:   { fontSize: 13, color: '#555' },
-  cardMeta:   { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  metaPill:   { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: GRAY_BOX, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-  metaPillText: { fontSize: 12, color: DARK_TEAL, fontWeight: '600' },
-  dueText:    { fontSize: 12, color: '#999', fontWeight: '500' },
-  deleteBtn:  { width: 32, height: 32, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fef2f2' },
+  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 11 },
+  empty: { textAlign: 'center', color: DARK_TEAL, fontSize: 14, marginTop: 32, fontWeight: '600' },
+  card: { borderRadius: 13, borderWidth: 1.5, borderColor: TEAL, paddingHorizontal: 12, paddingVertical: 9 },
+  cardBody: { gap: 5 },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  cardTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: DARK_TEAL },
+  statusBadge: { minWidth: 65, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, fontSize: 10, fontWeight: '800', overflow: 'hidden', textAlign: 'center' },
+  statusApproved: { backgroundColor: DARK_TEAL, color: '#fff' },
+  statusPending: { backgroundColor: '#F9E84E', color: '#16493E' },
+  cardDesc: { fontSize: 12, color: '#316C60' },
+  cardMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  metaPill: { backgroundColor: SAGE, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 3, fontSize: 10, color: '#123E35', fontWeight: '700', overflow: 'hidden' },
+  dueText: { fontSize: 12, color: '#316C60', fontWeight: '700' },
+  deleteBtn: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
 
   // modal
   overlay:    { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
-  modal:      { backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, maxHeight: '92%' },
+  modal:      { backgroundColor: BG, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, maxHeight: '92%' },
   modalTitle: { fontSize: 20, fontWeight: '900', color: DARK_TEAL, marginBottom: 16 },
   modalScroll: { paddingBottom: 8 },
 
   fieldLabel: { fontSize: 12, color: TEAL, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6, marginTop: 14 },
-  input:      { borderWidth: 1.5, borderColor: GRAY_BOX, borderRadius: 14, padding: 12, fontSize: 14, color: DARK_TEAL, backgroundColor: '#fafafa', fontWeight: '600' },
+  input:      { borderWidth: 1.5, borderColor: BORDER, borderRadius: 14, padding: 12, fontSize: 14, color: DARK_TEAL, backgroundColor: '#FFFDF0', fontWeight: '600' },
   inputMulti: { minHeight: 72, textAlignVertical: 'top' },
 
   dropdownTrigger:          { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-                              borderWidth: 1.5, borderColor: GRAY_BOX, borderRadius: 14, padding: 12, backgroundColor: '#fafafa' },
+                              borderWidth: 1.5, borderColor: BORDER, borderRadius: 14, padding: 12, backgroundColor: '#fafafa' },
   dropdownValue:            { fontSize: 14, color: DARK_TEAL, fontWeight: '600' },
   dropdownPlaceholder:      { fontSize: 14, color: '#aaa' },
-  dropdownList:             { borderWidth: 1.5, borderColor: GRAY_BOX, borderRadius: 14, backgroundColor: '#fff', marginTop: 4, overflow: 'hidden' },
-  dropdownOption:           { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: GRAY_BOX },
+  dropdownList:             { borderWidth: 1.5, borderColor: BORDER, borderRadius: 14, backgroundColor: '#fff', marginTop: 4, overflow: 'hidden' },
+  dropdownOption:           { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: BORDER },
   dropdownOptionActive:     { backgroundColor: YELLOW },
   dropdownOptionText:       { fontSize: 14, color: DARK_TEAL },
   dropdownOptionTextActive: { fontWeight: '800', color: DARK_TEAL },
   dropdownEmpty:            { paddingHorizontal: 14, paddingVertical: 12, fontSize: 13, color: '#aaa' },
 
   modalFooter:     { flexDirection: 'row', gap: 10, marginTop: 20 },
-  cancelBtn:       { flex: 1, padding: 14, borderWidth: 1.5, borderColor: GRAY_BOX, borderRadius: 999, alignItems: 'center' },
+  cancelBtn:       { flex: 1, padding: 14, borderWidth: 1.5, borderColor: BORDER, borderRadius: 999, alignItems: 'center' },
   cancelBtnText:   { fontSize: 14, color: TEAL, fontWeight: '700' },
   saveBtn:         { flex: 2, padding: 14, backgroundColor: TEAL, borderRadius: 999, alignItems: 'center',
                      shadowColor: TEAL, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6, elevation: 4 },
