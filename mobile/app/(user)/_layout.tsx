@@ -42,6 +42,7 @@ export default function UserLayout() {
       <Tabs.Screen name="chores" options={{ href: null }} />
       <Tabs.Screen name="feedback" options={{ title: 'Feedback', tabBarIcon: ({ color }) => <Ionicons name="mail" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
       <Tabs.Screen name="calendars" options={{ title: 'Calendar', tabBarIcon: ({ color }) => <Ionicons name="calendar" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
+      <Tabs.Screen name="publicResources" options={{ title: 'Resources', headerShown: false, tabBarIcon: ({ color }) => <Ionicons name="location" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
       <Tabs.Screen name="assistant" options={{ title: 'Ask', tabBarIcon: ({ color }) => <Ionicons name="chatbubble-ellipses" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
     </Tabs>
   );
