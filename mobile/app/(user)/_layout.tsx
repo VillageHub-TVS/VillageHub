@@ -38,10 +38,11 @@ export default function UserLayout() {
       tabBarInactiveTintColor: '#213B32',
     }}>
       <Tabs.Screen name="userDashboard" options={{ title: 'Home', tabBarIcon: ({ color }) => <Ionicons name="home" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
-      <Tabs.Screen name="bookings" options={{ title: 'Bookings', tabBarIcon: ({ color }) => <Ionicons name="calendar" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
-      <Tabs.Screen name="chores" options={{ title: 'Chores', tabBarIcon: ({ color }) => <Ionicons name="checkmark-circle" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
+      <Tabs.Screen name="bookings" options={{ href: null }} />
+      <Tabs.Screen name="chores" options={{ href: null }} />
       <Tabs.Screen name="feedback" options={{ title: 'Feedback', tabBarIcon: ({ color }) => <Ionicons name="mail" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
-      <Tabs.Screen name="calendars" options={{ title: 'Calendar', tabBarIcon: ({ color }) => <Ionicons name="calendar-outline" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
+      <Tabs.Screen name="calendars" options={{ title: 'Calendar', tabBarIcon: ({ color }) => <Ionicons name="calendar" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
+      <Tabs.Screen name="publicResources" options={{ title: 'Resources', headerShown: false, tabBarIcon: ({ color }) => <Ionicons name="location" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
       <Tabs.Screen name="assistant" options={{ title: 'Ask', tabBarIcon: ({ color }) => <Ionicons name="chatbubble-ellipses" size={28} color={typeof color === 'number' ? undefined : color ?? undefined} /> }} />
     </Tabs>
   );
