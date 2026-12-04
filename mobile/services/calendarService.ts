@@ -14,6 +14,7 @@ import { db } from '@/firebase';
 export type CalendarEvent = {
   id: string;
   title: string;
+  category?: string;
   description?: string;
   location?: string;
   startDate: Timestamp;
@@ -25,6 +26,7 @@ export type CalendarEvent = {
 export type GardeningSlot = {
   id: string;
   title: string;
+  category?: string;
   description?: string;
   plot?: string; // e.g. "Plot A3"
   date: Timestamp;
