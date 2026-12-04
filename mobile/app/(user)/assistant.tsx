@@ -179,7 +179,7 @@ export default function Assistant() {
             </View>
           </View>
         }
-        ListFooterComponent={sending ? <Typing /> : null}
+        ListFooterComponent={sending ? <Typing /> : undefined}
       />
 
       <View style={styles.inputBar}>
